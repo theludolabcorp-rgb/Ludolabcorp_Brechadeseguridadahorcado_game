@@ -1,0 +1,2464 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <!-- ACTUALIZADO: Se permite el zoom en móviles (user-scalable eliminado) -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ahorcado: Brecha de Seguridad</title>
+    <!-- Dependencias externas -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.7.77/Tone.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.5.1/dist/confetti.browser.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=VT323&display=swap" rel="stylesheet">
+    <style>
+        /* --- COLORES --- */
+        :root {
+            --hacker-green: #39ff14;
+            --dark-bg: #030303;
+            --hacker-alert-yellow: #ffcc00;
+            --terminal-bg-dim: #101010;
+            --terminal-border: #009900;
+            --terminal-shadow: #006600;
+            --chaos-red: #ff0000;
+            --glitch-blue: #00ffff;
+            /* Modos */
+            --ent-primary: #ffd700; /* Dorado para Emprendimiento (Interfaz general) */
+            --ent-secondary: #1e3a8a; 
+            --ent-bg: #0f172a; 
+            --ent-accent: #f59e0b;
+            
+            --jeopardy-blue-primary: #00c0ff;
+            --jeopardy-blue-dark: #0044aa;
+            --jeopardy-bg: #000510;
+            --jeopardy-red-danger: #ff5555;
+        }
+
+        /* --- SOLUCIÓN BARRA NEGRA INFERIOR (FORCE BACKGROUND) --- */
+        html { 
+            height: 100%; 
+            background-color: var(--dark-bg); /* Fondo base en raíz */
+            overflow-x: hidden;
+        }
+        body {
+            font-family: 'VT323', monospace;
+            background-color: var(--dark-bg); /* Coincide con HTML */
+            position: relative;
+            color: var(--hacker-green);
+            transition: background 0.2s ease-in-out, color 0.2s ease;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100dvh; /* Altura dinámica real para móviles */
+            width: 100%;
+            padding: 1rem;
+            padding-top: 4rem; 
+            box-sizing: border-box;
+            perspective: 1000px;
+            /* -webkit-tap-highlight-color: transparent; Eliminado para mejorar tacto nativo si se desea */
+            margin: 0; 
+        }
+
+        /* --- MODO EMPRENDIMIENTO --- */
+        body.entrepreneur-mode { 
+            background-color: var(--ent-bg) !important; 
+            color: var(--ent-primary); 
+            background-image: radial-gradient(circle at 50% 50%, #1e293b 0%, #0f172a 100%);
+            background-attachment: fixed; /* Fondo fijo */
+            background-size: cover;
+        }
+        body.entrepreneur-mode .text-medium { color: var(--ent-primary) !important; text-shadow: 0 0 5px var(--ent-accent); }
+        body.entrepreneur-mode #game-title { color: var(--ent-primary) !important; text-shadow: 2px 2px 0 #000; }
+        body.entrepreneur-mode .keyboard-btn { 
+            background-color: rgba(30, 41, 59, 0.8); 
+            color: var(--ent-primary); 
+            border-color: var(--ent-accent); 
+            box-shadow: inset 0 0 5px var(--ent-accent);
+        }
+        body.entrepreneur-mode .keyboard-btn:hover:not(:disabled) {
+            background-color: var(--ent-accent);
+            color: #000;
+            box-shadow: 0 0 15px var(--ent-primary);
+        }
+        body.entrepreneur-mode .letter-box { 
+            background-color: rgba(15, 23, 42, 0.9) !important; 
+            border-color: var(--ent-primary) !important; 
+            color: var(--ent-primary) !important; 
+            box-shadow: 0 0 10px rgba(255, 215, 0, 0.2);
+        }
+        body.entrepreneur-mode #status-module { 
+            background-color: rgba(30, 58, 138, 0.2); 
+            border-color: var(--ent-primary); 
+        }
+        body.entrepreneur-mode .modal-content { 
+            background-color: #0f172a !important; 
+            color: #fff !important; 
+            border: 2px solid var(--ent-primary); 
+            box-shadow: 0 0 30px rgba(255, 215, 0, 0.3);
+        }
+        body.entrepreneur-mode #runway-progress {
+            background-image: repeating-linear-gradient(
+                45deg,
+                var(--ent-primary),
+                var(--ent-primary) 5px,
+                var(--ent-accent) 5px,
+                var(--ent-accent) 10px
+            );
+        }
+        
+        /* MODO JEOPARDY */
+        body.jeopardy-mode { background-color: var(--jeopardy-bg) !important; color: var(--jeopardy-blue-primary); }
+        body.jeopardy-mode .text-medium { color: var(--jeopardy-blue-primary) !important; }
+        body.jeopardy-mode #game-title { color: var(--jeopardy-blue-primary) !important; }
+        body.jeopardy-mode .keyboard-btn { color: var(--jeopardy-blue-primary); border-color: var(--jeopardy-blue-dark); }
+        body.jeopardy-mode .letter-box { border-color: var(--jeopardy-blue-dark) !important; color: var(--jeopardy-blue-primary) !important; }
+
+        /* General UI */
+        .main-container { 
+            width: 100%; 
+            max-width: 1024px; 
+            display: flex; 
+            flex-direction: column; 
+            align-items: center; 
+            justify-content: center; 
+            z-index: 10; 
+            position: relative; 
+            flex-grow: 1; 
+            margin-bottom: 2rem; 
+        }
+        
+        #registration-screen input, #registration-screen form {
+            max-width: 100%;
+            box-sizing: border-box;
+        }
+
+        /* --- EFECTOS VISUALES --- */
+        
+        /* ACTUALIZADO: Efecto suavizado para legibilidad */
+        body.full-glitch {
+            animation: glitch-shake-severe 0.1s infinite;
+            filter: contrast(1.2) hue-rotate(90deg); /* Blur eliminado para leer mejor */
+        }
+        /* ACTUALIZADO: Movimiento reducido */
+        @keyframes glitch-shake-severe {
+            0% { transform: translate(1px, 1px) skewX(0.5deg); }
+            25% { transform: translate(-1px, -1px) skewX(-0.5deg); }
+            50% { transform: translate(-1px, 1px) skewX(0.5deg); }
+            75% { transform: translate(1px, -1px) skewX(-0.5deg); }
+            100% { transform: translate(0, 0); }
+        }
+
+        body.screen-invert { filter: invert(100%); background-color: #fff; }
+        
+        /* Scanlines */
+        body::before {
+            content: ''; position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 100; pointer-events: none;
+            background: repeating-linear-gradient(to bottom, transparent 0%, transparent 1px, rgba(0, 0, 0, 0.2) 2px, rgba(0, 0, 0, 0.4) 3px);
+            box-shadow: inset 0 0 10vmax rgba(0, 0, 0, 0.9); opacity: 0.8;
+            animation: crt-flicker 0.05s infinite;
+        }
+
+        @keyframes crt-flicker {
+            0% { opacity: 0.8; }
+            50% { opacity: 0.75; }
+            100% { opacity: 0.8; }
+        }
+
+        /* Noise Overlay */
+        .noise-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            z-index: 90; pointer-events: none; opacity: 0.05;
+            background-image: url('data:image/svg+xml,%3Csvg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg"%3E%3Cfilter id="noiseFilter"%3E%3CfeTurbulence type="fractalNoise" baseFrequency="0.65" numOctaves="3" stitchTiles="stitch"/%3E%3C/filter%3E%3Crect width="100%" height="100%" filter="url(%23noiseFilter)"/%3E%3C/svg%3E');
+        }
+        
+        .canvas-bg { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; z-index: 1; pointer-events: none; }
+
+        /* --- NUEVO EFECTO DE GLITCH PANTALLA COMPLETA AL FALLAR --- */
+        .glitch-impact {
+            animation: glitch-impact-anim 0.1s cubic-bezier(0.25, 0.46, 0.45, 0.94) both infinite;
+            filter: contrast(2) brightness(1.5) hue-rotate(90deg);
+        }
+        @keyframes glitch-impact-anim {
+            0% { transform: translate(0); clip-path: inset(0 0 0 0); }
+            20% { transform: translate(-10px, 10px); clip-path: inset(10% 0 80% 0); }
+            40% { transform: translate(10px, -10px); clip-path: inset(80% 0 10% 0); }
+            60% { transform: translate(-10px, 10px); clip-path: inset(40% 0 40% 0); }
+            80% { transform: translate(10px, -10px); clip-path: inset(10% 0 60% 0); }
+            100% { transform: translate(0); clip-path: inset(0 0 0 0); }
+        }
+
+        /* --- NUEVO EFECTO EXTRA AL FALLAR LETRA: CORTE DE PANTALLA (SLICE) --- */
+        .glitch-slice {
+            animation: slice-anim 0.2s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
+        }
+        @keyframes slice-anim {
+            0% { clip-path: inset(0 0 0 0); transform: translateX(0); }
+            25% { clip-path: inset(30% 0 50% 0); transform: translateX(20px); filter: hue-rotate(90deg); }
+            50% { clip-path: inset(10% 0 80% 0); transform: translateX(-20px); filter: invert(1); }
+            75% { clip-path: inset(60% 0 10% 0); transform: translateX(10px); }
+            100% { clip-path: inset(0 0 0 0); transform: translateX(0); }
+        }
+
+        /* --- EFECTO TV VIEJA SIN SEÑAL --- */
+        .tv-signal-loss {
+            animation: tv-loss 0.5s linear both;
+        }
+        @keyframes tv-loss {
+            0% { filter: grayscale(0) opacity(1); transform: scale(1); }
+            10% { filter: grayscale(1) contrast(2) brightness(2); transform: scaleY(1.1) skewX(5deg); }
+            30% { filter: grayscale(1) contrast(5) brightness(0.5) blur(2px); transform: scaleX(1.2) translate(10px, -10px); opacity: 0.8; }
+            50% { filter: grayscale(1) invert(1) blur(5px); opacity: 0.4; }
+            70% { filter: grayscale(1) contrast(2); transform: scaleY(0.8); opacity: 0.7; }
+            100% { filter: none; transform: none; opacity: 1; }
+        }
+
+        /* --- NUEVA ANIMACIÓN DE TERREMOTO VIOLENTO AL FALLAR --- */
+        @keyframes earthquake {
+            0% { transform: translate(0, 0) rotate(0deg); }
+            10% { transform: translate(-20px, -20px) rotate(-5deg); }
+            20% { transform: translate(20px, 20px) rotate(5deg); }
+            30% { transform: translate(-20px, 20px) rotate(-5deg); }
+            40% { transform: translate(20px, -20px) rotate(5deg); }
+            50% { transform: translate(-10px, 10px) rotate(-2deg); filter: invert(1); }
+            60% { transform: translate(10px, -10px) rotate(2deg); }
+            70% { transform: translate(-5px, 5px) rotate(-1deg); }
+            80% { transform: translate(5px, -5px) rotate(1deg); }
+            100% { transform: translate(0, 0) rotate(0deg); }
+        }
+        .shake-earthquake { animation: earthquake 0.5s cubic-bezier(.36,.07,.19,.97) both; }
+
+        /* --- JUMPSCARE FLASH --- */
+        #white-flash-overlay { 
+            background: white; 
+            position: fixed;
+            inset: 0;
+            z-index: 9999; 
+            display: none;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        } 
+        
+        .flash-content {
+            font-size: 15rem;
+            color: black;
+            font-weight: bold;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            align-items: center;
+            opacity: 0.8;
+            transform: scale(2);
+        }
+        @media (max-width: 640px) {
+            .flash-content { font-size: 8rem; }
+            .flash-content div { font-size: 3rem !important; }
+        }
+
+        /* --- ANIMACIONES GENERALES --- */
+        @keyframes shake-mild { 0% { transform: translate(1px, 1px) rotate(0deg); } 100% { transform: translate(0, 0) rotate(0deg); } }
+        @keyframes shake-hard { 0% { transform: translate(0px, 0px) rotate(0deg); } 50% { transform: translate(0px, 0px) rotate(0deg); filter: invert(1); } 100% { transform: translate(0, 0) rotate(0deg); } }
+        @keyframes shake-extreme { 0% { transform: translate(0, 0) rotate(0); } 50% { transform: translate(-10px, 20px) rotate(-10deg); filter: hue-rotate(180deg); } 100% { transform: translate(0, 0) rotate(0); } }
+        @keyframes visual-collapse { 0% { filter: blur(0px) contrast(1); transform: scale(1); } 60% { filter: blur(6px) contrast(2) invert(1); transform: scale(1.05) skewX(5deg); } 100% { filter: blur(0px) contrast(1); transform: scale(1); } }
+
+        .shake-mild { animation: shake-mild 0.3s; }
+        .shake-hard { animation: shake-hard 0.5s infinite; }
+        .shake-extreme { animation: shake-extreme 0.25s cubic-bezier(.36,.07,.19,.97) both; }
+        .visual-collapse { animation: visual-collapse 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94) both; }
+
+        /* --- BOTONES --- */
+        .glitch-hover { position: relative; overflow: hidden; transition: all 0.2s; }
+        .glitch-hover:hover {
+            transform: scale(1.05);
+            animation: glitch-skew 0.3s infinite;
+            background-color: var(--chaos-red) !important;
+            color: #000 !important;
+            box-shadow: 5px 5px 0px var(--glitch-blue);
+            text-shadow: 2px 2px 0px #fff;
+        }
+        @keyframes glitch-skew { 0% { transform: skew(0deg); } 20% { transform: skew(-10deg); } 40% { transform: skew(10deg); } 60% { transform: skew(-5deg); } 80% { transform: skew(5deg); } 100% { transform: skew(0deg); } }
+
+        #start-game-btn, #jeopardy-start-btn, #ent-start-btn, #register-btn { 
+            background-color: var(--hacker-green); color: var(--dark-bg); padding: 0.75rem 2rem; 
+            border-radius: 2px; font-size: 1.25rem; font-weight: 700; border: none; 
+            width: 100%; max-width: 300px; margin: 0.5rem auto; display: block; 
+            box-shadow: 0 0 10px var(--hacker-green); cursor: pointer;
+            white-space: normal; line-height: 1.2;
+        }
+        #jeopardy-start-btn { background-color: var(--jeopardy-blue-primary); box-shadow: 0 0 10px var(--jeopardy-blue-primary); }
+        #ent-start-btn { background-color: var(--ent-primary); color: #000; box-shadow: 0 0 10px var(--ent-primary); }
+        #register-btn { background-color: var(--hacker-alert-yellow); box-shadow: 0 0 10px var(--hacker-alert-yellow); }
+
+        .modal-btn { width: 100%; padding: 0.75rem; margin-top: 0.5rem; font-weight: bold; font-size: 1.1rem; cursor: pointer; border: 1px solid transparent; text-transform: uppercase; }
+        #play-again-btn { background-color: var(--hacker-green); color: black; }
+        #modal-menu-btn { background-color: transparent; border: 1px solid var(--hacker-green); color: var(--hacker-green); }
+        
+        body.jeopardy-mode #play-again-btn { background-color: var(--jeopardy-blue-primary); }
+        body.jeopardy-mode #modal-menu-btn { border-color: var(--jeopardy-blue-primary); color: var(--jeopardy-blue-primary); }
+        body.entrepreneur-mode #play-again-btn { background-color: var(--ent-primary); color: black; }
+        body.entrepreneur-mode #modal-menu-btn { border-color: var(--ent-primary); color: var(--ent-primary); }
+
+        /* Letter Grid & Keyboard */
+        #word-display { 
+            display: flex; flex-wrap: wrap; justify-content: center; gap: 0.25rem; 
+            margin-bottom: 2rem; padding: 1rem; 
+            border: 2px solid rgba(0, 153, 0, 0.3); background-color: rgba(16, 16, 16, 0.5); 
+            width: 100%; box-sizing: border-box;
+        }
+        @media (min-width: 640px) { #word-display { gap: 0.5rem; } }
+
+        .letter-box { 
+            width: 2rem; height: 3rem; font-size: 1.5rem; 
+            background-color: rgba(0,0,0,0.8); border: 2px solid var(--terminal-border); 
+            color: var(--hacker-green); display: flex; justify-content: center; align-items: center; 
+            box-shadow: inset 0 0 6px rgba(0,255,0,0.2); 
+        }
+        @media (min-width: 640px) { .letter-box { width: 2.5rem; height: 3.5rem; font-size: 2rem; } }
+
+        .letter-reveal { color: white; text-shadow: 0 0 10px white; animation: reveal 0.3s ease-out; }
+        @keyframes reveal { from { transform: scale(0.5); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+        
+        #keyboard { 
+            display: grid; gap: 0.25rem; 
+            grid-template-columns: repeat(7, 1fr); 
+            width: 100%; max-width: 600px; margin: 0 auto; 
+        }
+        @media (min-width: 640px) { #keyboard { grid-template-columns: repeat(9, 1fr); gap: 0.5rem; } }
+        
+        .keyboard-btn { 
+            padding: 0.5rem 0.2rem; 
+            background: var(--terminal-bg-dim); border: 1px solid var(--terminal-border); 
+            color: var(--hacker-green); font-size: 1rem; cursor: pointer; transition: all 0.1s; 
+            min-height: 44px; 
+        }
+        @media (min-width: 640px) { .keyboard-btn { font-size: 1.2rem; padding: 0.5rem; } }
+
+        .keyboard-btn:hover:not(:disabled) { background: var(--hacker-green); color: black; transform: scale(1.1); box-shadow: 0 0 15px var(--hacker-green); }
+        .keyboard-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .keyboard-btn.wrong { background: var(--chaos-red) !important; border-color: var(--chaos-red); color: black; animation: shake 0.3s; }
+        .keyboard-btn.correct { background: var(--hacker-green) !important; color: black; }
+
+        /* Progress Bar */
+        #runway-container { height: 1.5rem; background: #111; border: 2px solid var(--terminal-border); margin-top: 0.5rem; }
+        #runway-progress { height: 100%; background: var(--hacker-green); width: 100%; transition: width 0.3s; text-align: right; padding-right: 5px; color: black; font-weight: bold; font-size: 0.9rem; line-height: 1.4rem; }
+        
+        /* Modal Styles */
+        .modal { position: fixed; inset: 0; background: rgba(0,0,0,0.9); display: flex; align-items: center; justify-content: center; z-index: 500; opacity: 0; pointer-events: none; transition: opacity 0.3s; backdrop-filter: blur(5px); padding: 1rem; }
+        .modal-visible { opacity: 1; pointer-events: auto; }
+        .modal-content { 
+            background: #0a0a0a; border: 2px solid var(--hacker-green); 
+            padding: 1.5rem; max-width: 400px; width: 100%; 
+            max-height: 90vh; overflow-y: auto; 
+            text-align: center; box-shadow: 0 0 50px rgba(57, 255, 20, 0.3); 
+            transform: scale(0.9); transition: transform 0.3s; 
+        }
+        .modal-visible .modal-content { transform: scale(1); }
+
+        /* Watermark Styles */
+        .watermark-img {
+            height: 2.5rem;
+            filter: brightness(0) invert(1);
+            image-rendering: pixelated;
+            animation: rgb-split-glitch 2s infinite linear alternate-reverse; 
+            margin: 0 auto 1rem auto;
+        }
+        
+        .watermark-terror {
+            height: 3rem; 
+            filter: brightness(0) invert(1) drop-shadow(0 0 10px red);
+            image-rendering: pixelated; 
+            animation: epic-pulse 0.8s infinite alternate;
+            margin-top: 2rem;
+            z-index: 2002; 
+            position: relative;
+            opacity: 1;
+        }
+        @media (min-width: 640px) { .watermark-terror { height: 4rem; } }
+        
+        /* --- NUEVO EFECTO DE MARCA DE AGUA "POSEÍDA" ACTUALIZADO (SIN GIRO LOCO) --- */
+        @keyframes watermark-possessed {
+            0% { transform: scale(1) skew(0deg); filter: brightness(0) invert(1) drop-shadow(0 0 5px red); }
+            10% { transform: scale(1.1) skew(10deg); filter: brightness(0) invert(1) drop-shadow(5px 0 10px blue); }
+            20% { transform: scale(0.9) skew(-10deg); filter: brightness(2) invert(0) drop-shadow(-5px 0 10px lime); }
+            30% { transform: translate(5px, 5px); }
+            40% { filter: brightness(0.5) sepia(1) hue-rotate(90deg); }
+            50% { transform: scale(1.2) skew(20deg); filter: invert(1); }
+            60% { transform: translate(-5px, -5px) scale(0.8); }
+            70% { filter: brightness(0) invert(1) drop-shadow(0 0 20px white); }
+            90% { transform: skew(-20deg); }
+            100% { transform: scale(1) skew(0deg); filter: brightness(0) invert(1) drop-shadow(0 0 5px red); }
+        }
+        .watermark-possessed {
+            animation: watermark-possessed 0.2s infinite linear !important;
+        }
+        
+        @keyframes rgb-split-glitch {
+            0% { transform: translate(0); text-shadow: -2px 0 red, 2px 0 blue; }
+            99% { transform: translate(-2px, -2px); text-shadow: 2px 0 red, -2px 0 blue; }
+            100% { transform: translate(0); text-shadow: none; }
+        }
+        
+        @keyframes epic-pulse {
+            0% { transform: scale(1); filter: drop-shadow(0 0 5px red); }
+            100% { transform: scale(1.1); filter: drop-shadow(0 0 20px #ff0000); }
+        }
+
+        /* --- LOADING SCREEN: "THE INTRUSION" (MAXIMUM OVERDRIVE EFFECTS) --- */
+        #loading-screen { 
+            position: fixed; inset: 0; background: #000; z-index: 9999; 
+            display: flex; flex-direction: column; align-items: center; justify-content: center; 
+            color: var(--hacker-green); overflow: hidden;
+            font-family: 'Courier New', monospace;
+            cursor: none; 
+        }
+        #loading-screen.hidden { display: none !important; }
+
+        .intrusion-container {
+            width: 90%; max-width: 800px; display: flex; flex-direction: column; align-items: center;
+            position: relative; z-index: 10;
+        }
+
+        /* HYPER ACTIVE BACKGROUND */
+        .static-bg {
+            position: absolute; inset: 0;
+            background-image: 
+                repeating-linear-gradient(0deg, transparent, transparent 1px, #000 1px, #000 2px), /* Scanlines */
+                linear-gradient(90deg, rgba(0,255,0,0.05) 1px, transparent 1px), /* Vertical Grid */
+                linear-gradient(0deg, rgba(0,255,0,0.05) 1px, transparent 1px); /* Horizontal Grid */
+            background-size: 100% 3px, 40px 100%, 100% 40px;
+            pointer-events: none; z-index: 1; opacity: 0.7;
+            animation: bg-scroll 5s linear infinite;
+        }
+        @keyframes bg-scroll { from { background-position: 0 0; } to { background-position: 0 100%; } }
+
+        /* Random Code Rain Effect Overlay */
+        #loading-screen::before {
+            content: "101010101 010101 0xDEAD 0xBEEF NULL ERROR";
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            font-size: 10rem; opacity: 0.03; color: var(--hacker-green);
+            word-break: break-all; pointer-events: none;
+            animation: code-rain 0.2s steps(2) infinite;
+            z-index: 0;
+        }
+        @keyframes code-rain { 0% { transform: translateY(0); } 100% { transform: translateY(-10px); } }
+
+        .vignette {
+            position: absolute; inset: 0;
+            background: radial-gradient(circle, transparent 20%, #000 120%);
+            z-index: 5; pointer-events: none;
+        }
+
+        /* Responsive ASCII Art */
+        .ascii-art {
+            font-size: 10px; line-height: 10px; white-space: pre;
+            text-shadow: 0 0 10px var(--hacker-green), 0 0 20px var(--hacker-green);
+            margin-bottom: 2rem;
+            animation: glitch-skew 0.3s infinite alternate-reverse;
+            font-size: clamp(6px, 1.8vw, 10px);
+            line-height: clamp(6px, 1.8vw, 10px);
+            opacity: 0.9;
+        }
+        #loading-screen.red-alert .ascii-art {
+            color: var(--chaos-red); text-shadow: 0 0 15px var(--chaos-red), 0 0 30px red;
+            animation: glitch-shake-severe 0.05s infinite;
+        }
+
+        .panic-text {
+            font-size: 3rem; font-weight: 900; text-transform: uppercase;
+            letter-spacing: 5px; margin-bottom: 1rem;
+            text-shadow: 0 0 10px var(--hacker-green);
+            position: relative;
+            text-align: center;
+            animation: pulse-text 0.5s infinite alternate;
+        }
+        @keyframes pulse-text { 0% { opacity: 0.6; transform: scale(0.98); } 100% { opacity: 1; transform: scale(1.02); text-shadow: 0 0 25px currentColor; } }
+        @media (max-width: 640px) { .panic-text { font-size: 1.8rem; letter-spacing: 2px; } }
+
+        .panic-text::before, .panic-text::after {
+            content: attr(data-text); position: absolute; left: 0; top: 0; width: 100%; opacity: 0.7;
+        }
+        #loading-screen.red-alert .panic-text {
+            color: var(--chaos-red); animation: shake-hard 0.1s infinite;
+        }
+        #loading-screen.red-alert .panic-text::before {
+            color: blue; animation: glitch-anim-1 0.1s infinite linear;
+        }
+        #loading-screen.red-alert .panic-text::after {
+            color: green; animation: glitch-anim-2 0.1s infinite linear;
+        }
+
+        /* Super Corrupt Bar */
+        .corrupt-bar-frame {
+            width: 100%; height: 40px; border: 4px solid var(--hacker-green);
+            padding: 4px; box-shadow: 0 0 40px var(--hacker-green), inset 0 0 30px rgba(57, 255, 20, 0.3);
+            background: #000; overflow: hidden; position: relative;
+        }
+        .corrupt-bar-fill {
+            height: 100%; width: 0%; background: var(--hacker-green);
+            transition: width 0.05s linear;
+            position: relative;
+            box-shadow: 0 0 30px var(--hacker-green);
+        }
+        .corrupt-bar-fill::after {
+            content: ''; position: absolute; top: 0; right: 0; width: 30px; height: 100%;
+            background: #fff; opacity: 1; box-shadow: 0 0 20px #fff, 0 0 40px #fff;
+            animation: scan-bar 0.2s infinite;
+        }
+        @keyframes scan-bar { 0% { opacity: 0.2; width: 5px; } 50% { opacity: 1; width: 40px; } 100% { opacity: 0.2; width: 5px; } }
+
+        #loading-screen.red-alert .corrupt-bar-frame {
+            border-color: var(--chaos-red); box-shadow: 0 0 80px var(--chaos-red);
+        }
+        #loading-screen.red-alert .corrupt-bar-fill {
+            background: var(--chaos-red);
+            box-shadow: 0 0 50px var(--chaos-red);
+            animation: flash-bar 0.05s infinite;
+        }
+        @keyframes flash-bar { 0% { opacity: 1; } 50% { opacity: 0.2; } 100% { opacity: 1; } }
+
+        #loading-screen.red-alert {
+            background-color: #1a0000;
+            animation: red-pulse 0.1s infinite;
+        }
+        @keyframes red-pulse { 0% { background-color: #000; } 50% { background-color: #500; } 100% { background-color: #000; } }
+
+        /* Flash Blanco Final */
+        #loading-flash {
+            position: fixed; inset: 0; background: #fff; z-index: 10000;
+            opacity: 0; pointer-events: none; transition: opacity 0.2s ease-out;
+        }
+        
+        /* --- NUEVO GAME OVER RESPONSIVE & ENHANCED --- */
+        #lose-overlay {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.85); /* Fondo semitransparente para ver la lluvia digital */
+            z-index: 2000; display: none;
+            flex-direction: column; align-items: center; justify-content: center;
+            color: var(--chaos-red); font-family: 'VT323', monospace;
+            text-align: center; white-space: pre-wrap; 
+            padding: 1rem;
+            overflow-y: hidden; /* Evitar scrollbar durante animaciones */
+            animation: crt-shutdown-glitch 0.2s infinite; /* Efecto fallo de sistema */
+        }
+        
+        /* Nuevo efecto de fallo de sistema CRT para el Game Over */
+        @keyframes crt-shutdown-glitch {
+            0% { transform: translate(0, 0) scale(1); filter: hue-rotate(0deg); clip-path: inset(0 0 0 0); }
+            20% { transform: translate(-2px, 2px) scale(1.01); filter: hue-rotate(90deg); clip-path: inset(5% 0 5% 0); }
+            40% { transform: translate(2px, -2px) scale(0.99); filter: hue-rotate(180deg) invert(0.1); clip-path: inset(0 5% 0 5%); }
+            60% { transform: translate(-2px, -2px) scale(1.02); filter: hue-rotate(270deg); clip-path: inset(2% 2% 2% 2%); }
+            80% { transform: translate(2px, 2px) scale(0.98); filter: hue-rotate(0deg); clip-path: inset(0 0 0 0); }
+            100% { transform: translate(0, 0) scale(1); filter: hue-rotate(0deg); clip-path: inset(0 0 0 0); }
+        }
+
+        #lose-overlay::before {
+            content: ""; position: absolute; inset: 0; pointer-events: none;
+            background: repeating-linear-gradient(0deg, transparent, transparent 1px, rgba(255, 255, 255, 0.1) 2px, rgba(0,0,0,0.5) 3px);
+            background-size: 100% 4px;
+            animation: scanline-move 5s linear infinite;
+            z-index: -1;
+        }
+        @keyframes scanline-move {
+            0% { background-position: 0 0; }
+            100% { background-position: 0 100%; }
+        }
+        #lose-overlay.visible { display: flex; }
+
+        /* --- NUEVOS EFECTOS EXTRA PARA GAME OVER: TORMENTA DIGITAL & ABISMO --- */
+        .game-over-storm::after {
+            content: "SYSTEM HALT";
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 10rem;
+            opacity: 0.1;
+            color: currentColor;
+            z-index: -1;
+            animation: storm-text 0.1s infinite;
+            white-space: nowrap;
+        }
+        @keyframes storm-text {
+            0% { transform: translate(-50%, -50%) scale(1) skew(0deg); opacity: 0.1; }
+            50% { transform: translate(-52%, -48%) scale(1.1) skew(20deg); opacity: 0.2; }
+            100% { transform: translate(-50%, -50%) scale(1) skew(0deg); opacity: 0.1; }
+        }
+
+        /* Bloques aleatorios de glitch */
+        .glitch-block {
+            position: absolute;
+            background: currentColor;
+            z-index: 2001;
+            opacity: 0.7;
+            pointer-events: none;
+        }
+
+        /* --- EFECTO "DIGITAL ABYSS" (NUEVO CREATIVO GAME OVER) --- */
+        .digital-abyss {
+            animation: abyss-pulse 4s infinite linear;
+            box-shadow: inset 0 0 100px #000;
+        }
+        .digital-abyss::after {
+            content: "FATAL ERROR";
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: repeating-linear-gradient(45deg, transparent, transparent 10px, rgba(255,0,0,0.1) 10px, rgba(255,0,0,0.1) 20px);
+            z-index: 10;
+            pointer-events: none;
+            animation: noise-shift 0.2s infinite;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20vw;
+            opacity: 0.05;
+            color: white;
+        }
+        @keyframes abyss-pulse {
+            0% { filter: hue-rotate(0deg) contrast(1.2); transform: scale(1); }
+            50% { filter: hue-rotate(180deg) contrast(2); transform: scale(1.02); }
+            100% { filter: hue-rotate(360deg) contrast(1.2); transform: scale(1); }
+        }
+        @keyframes noise-shift {
+            0% { background-position: 0 0; }
+            100% { background-position: 50px 50px; }
+        }
+
+        /* --- HACKER LOGS (GAME OVER EXTRA) --- */
+        .hacker-log-entry {
+            position: absolute;
+            font-family: monospace;
+            font-size: 14px;
+            font-weight: bold;
+            opacity: 0.8;
+            pointer-events: none;
+            white-space: nowrap;
+            animation: log-float 3s linear forwards;
+            z-index: 2002;
+            text-shadow: 0 0 5px currentColor;
+        }
+        @keyframes log-float {
+            0% { opacity: 0; transform: translateY(20px); }
+            10% { opacity: 1; }
+            90% { opacity: 1; }
+            100% { opacity: 0; transform: translateY(-100px); }
+        }
+
+        #lose-message {
+            font-size: 3rem; font-weight: 900; margin-top: 0;
+            text-shadow: 4px 4px 0px red, -4px -4px 0px blue; /* Sombra RGB desfasada */
+            word-break: break-word; 
+            line-height: 1;
+            /* Extra text glitch effect */
+            animation: text-scan-hacker 0.1s infinite alternate, rgb-shake 0.05s infinite; 
+        }
+        @keyframes rgb-shake {
+            0% { text-shadow: 4px 4px 0px red, -4px -4px 0px blue; }
+            50% { text-shadow: -4px 4px 0px red, 4px -4px 0px blue; }
+            100% { text-shadow: 4px -4px 0px red, -4px 4px 0px blue; }
+        }
+        @keyframes text-scan-hacker {
+            0% { transform: skewX(0deg); opacity: 1; }
+            20% { transform: skewX(-10deg); opacity: 0.8; }
+            40% { transform: skewX(10deg); opacity: 1; }
+            60% { transform: skewX(-5deg); opacity: 0.9; }
+            80% { transform: skewX(5deg); opacity: 1; }
+            100% { transform: skewX(0deg); opacity: 1; }
+        }
+        @media (min-width: 640px) { #lose-message { font-size: 6rem; } }
+
+        #lose-logo {
+            height: 3rem; margin-top: 1.5rem; image-rendering: pixelated;
+            filter: drop-shadow(0 0 15px currentColor);
+            /* La animación se maneja dinámicamente ahora */
+        }
+        @media (min-width: 640px) { #lose-logo { height: 4rem; margin-top: 2rem; } }
+
+        #lose-quote {
+            font-size: 1rem; margin-top: 1.5rem; color: inherit; opacity: 0.8;
+            text-shadow: 0 0 5px currentColor; font-family: monospace;
+            max-width: 90%;
+            white-space: normal; 
+        }
+        @media (min-width: 640px) { #lose-quote { font-size: 1.2rem; margin-top: 2rem; } }
+
+        /* Efecto Holograma */
+        .hologram { animation: hologram-flicker 1.5s infinite, hologram-color-shift 2s infinite; }
+
+        /* --- COLORES GAME OVER FORZADOS --- */
+        
+        /* CLASSIC: ROJO */
+        #lose-overlay.mode-classic { color: var(--chaos-red) !important; }
+        #lose-overlay.mode-classic #lose-logo { 
+            filter: brightness(0) invert(1) drop-shadow(0 0 5px red) sepia(100%) saturate(10000%) hue-rotate(350deg) !important;
+        }
+        
+        /* JEOPARDY: AZUL */
+        #lose-overlay.mode-jeopardy { color: var(--jeopardy-blue-primary) !important; }
+        #lose-overlay.mode-jeopardy #lose-logo { 
+            filter: brightness(0) invert(1) drop-shadow(0 0 5px cyan) sepia(100%) saturate(10000%) hue-rotate(180deg) !important; 
+        }
+        
+        /* ENTREPRENEUR: AZUL (AHORA FORZADO A AZUL) */
+        #lose-overlay.mode-entrepreneur { color: var(--jeopardy-blue-primary) !important; }
+        #lose-overlay.mode-entrepreneur #lose-logo { 
+            filter: brightness(0) invert(1) drop-shadow(0 0 5px cyan) sepia(100%) saturate(10000%) hue-rotate(180deg) !important; 
+        }
+
+        @keyframes hologram-flicker {
+            0%, 100% { opacity: 1; }
+            10% { opacity: 0.9; transform: skewX(-1deg); }
+            20% { opacity: 1; transform: skewX(0); }
+            30% { opacity: 0.8; transform: skewX(1deg); }
+            40% { opacity: 1; transform: skewX(0); }
+            60% { opacity: 0.95; }
+        }
+
+        /* --- OVERLAYS --- */
+        #static-overlay, #red-flash-overlay { 
+            position: fixed; inset: 0; pointer-events: none; display: none; z-index: 400; 
+        }
+        #static-overlay.visible { display: block; background: url('https://media.giphy.com/media/oEI9uBYSzLpBK/giphy.gif'); opacity: 0.2; filter: contrast(200%) brightness(50%); mix-blend-mode: screen; background-size: cover; }
+        #red-flash-overlay.visible { display: block; background: red; opacity: 0.4; animation: flash-out 0.2s; }
+        
+        @keyframes flash-out { 0% { opacity: 1; } 100% { opacity: 0; } }
+        @keyframes flash-white { 0% { background-color: white; } 10% { background-color: #000; } }
+
+        /* Estilos del nuevo botón de reinicio */
+        #skip-btn {
+            background-color: var(--chaos-red);
+            color: black;
+            border: 2px solid red;
+            box-shadow: 0 0 10px red;
+        }
+        body.jeopardy-mode #skip-btn {
+            background-color: var(--jeopardy-blue-dark);
+            color: white;
+            border-color: var(--jeopardy-blue-primary);
+            box-shadow: 0 0 10px var(--jeopardy-blue-primary);
+        }
+        body.entrepreneur-mode #skip-btn {
+            background-color: var(--ent-accent);
+            color: black;
+            border-color: var(--ent-primary);
+            box-shadow: 0 0 10px var(--ent-primary);
+        }
+
+        /* Marco para el botón volver al menú (VERDE Y CON SIMBOLO) */
+        #back-to-menu-btn {
+            border: 2px solid var(--hacker-green) !important;
+            padding: 0.5rem 1rem;
+            background: rgba(0,0,0,0.9);
+            box-shadow: 0 0 15px var(--hacker-green) !important;
+            color: var(--hacker-green) !important;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+        }
+        #back-to-menu-btn svg { width: 24px; height: 24px; fill: currentColor; }
+
+        /* Flex wrap for hint area on small screens */
+        #hint-area { flex-wrap: wrap; }
+        #hint-area button { margin-bottom: 0.5rem; }
+
+    </style>
+</head>
+<body class="flex flex-col items-center min-h-screen">
+    
+    <!-- SVG Filter for Reality Tear -->
+    <svg style="display: none;">
+        <filter id="displacementFilter">
+            <feTurbulence type="fractalNoise" baseFrequency="0.05" numOctaves="2" result="noise" />
+            <feDisplacementMap in="SourceGraphic" in2="noise" scale="50" xChannelSelector="R" yChannelSelector="G" />
+        </filter>
+    </svg>
+
+    <div class="noise-overlay"></div> <!-- Ruido Digital Global -->
+
+    <!-- Loading Screen (Actualizado: THE INTRUSION - SUPER ENHANCED) -->
+    <div id="loading-screen">
+        <div class="static-bg"></div>
+        <div class="vignette"></div>
+        <div class="intrusion-container">
+            <!-- Arte ASCII del Cráneo/Sistema -->
+            <div class="ascii-art" id="ascii-skull">
+               Processing...
+            </div>
+            
+            <div class="panic-text glitchable" id="morph-container" data-text="SYSTEM BOOT">SYSTEM BOOT</div>
+            
+            <div class="corrupt-bar-frame">
+                <div class="corrupt-bar-fill" id="loading-bar-fill"></div>
+            </div>
+            
+            <div style="width: 100%; display: flex; justify-content: space-between; font-weight: bold; margin-top: 5px;">
+                <span id="loading-percent">0%</span>
+                <span id="loading-status">OK</span>
+            </div>
+        </div>
+        <div id="loading-flash"></div>
+    </div>
+
+    <!-- NEW JUMPSCARE FLASH BLANCO SIN CONTENIDO (SOLO FLASH) -->
+    <div id="white-flash-overlay">
+        <!-- Contenido eliminado para cumplir con la solicitud de quitar figuras/objetos -->
+    </div>
+
+    <!-- Background Canvases -->
+    <canvas id="digital-rain-canvas" class="canvas-bg"></canvas>
+    <canvas id="game-particle-canvas" class="canvas-bg hidden"></canvas>
+
+    <!-- Top Controls -->
+    <!-- FIX: AÑADIDO z-50 y posición fija para que no se pierdan al hacer scroll -->
+    <div id="top-controls" class="absolute top-0 right-0 p-4 flex gap-4 hidden z-50">
+        <button id="back-to-menu-btn" class="glitch-hover" data-text="[ MENU ]">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>
+        </button>
+        <div id="sound-control" class="cursor-pointer text-2xl hover:scale-110 transition-transform">🔊</div>
+    </div>
+
+    <!-- Main Content -->
+    <div class="main-container">
+        
+        <!-- PANTALLA DE REGISTRO - ACTUALIZADA -->
+        <div id="registration-screen" class="w-full max-w-md hidden px-4">
+            <h1 class="text-3xl sm:text-4xl font-bold text-white mb-6 text-center glitchable" data-text="REGISTRO DE ACCESO">REGISTRO DE ACCESO</h1>
+            <form id="registration-form">
+                <input type="text" name="nombre" placeholder="> Ingrese Nombre de Agente..." class="w-full bg-gray-900 border border-green-600 p-3 text-green-400 mb-4 focus:outline-none focus:shadow-[0_0_15px_#39ff14]" required>
+                <input type="email" name="correo" placeholder="> Correo..." class="w-full bg-gray-900 border border-green-600 p-3 text-green-400 mb-4 focus:outline-none" required>
+                <input type="text" name="ciudad" placeholder="> Ciudad..." class="w-full bg-gray-900 border border-green-600 p-3 text-green-400 mb-4 focus:outline-none" required>
+                <!-- Nuevos campos -->
+                <input type="tel" name="telefono" placeholder="> Teléfono (Opcional)..." class="w-full bg-gray-900 border border-green-600 p-3 text-green-400 mb-4 focus:outline-none">
+                <input type="text" name="organismo" placeholder="> Escuela/Empresa/Organismo..." class="w-full bg-gray-900 border border-green-600 p-3 text-green-400 mb-4 focus:outline-none">
+                
+                <button type="submit" id="register-btn" class="glitch-hover" data-text="ACCEDER AL SISTEMA">ACCEDER AL SISTEMA</button>
+                <p id="registration-error" class="text-red-500 text-center mt-2"></p>
+            </form>
+        </div>
+
+        <!-- MENÚ PRINCIPAL -->
+        <div id="menu-screen" class="text-center w-full max-w-lg hidden relative px-4">
+            <div id="watermark-container">
+                <img src="https://images4.imagebam.com/e1/2a/5d/ME163P2M_o.png" alt="Plurales MX" class="watermark-img">
+            </div>
+            <h1 class="text-5xl sm:text-6xl font-bold text-white mb-2 glitch-hover" data-text="AHORCADO" style="text-shadow: 0 0 20px var(--hacker-green);">AHORCADO</h1>
+            <h2 class="text-xl sm:text-2xl text-green-400 mb-8">BRECHA DE SEGURIDAD</h2>
+
+            <button id="start-game-btn" class="glitch-hover" data-text="MODO: CLÁSICO [HACKER]">MODO: CLÁSICO [HACKER]</button>
+            <button id="jeopardy-start-btn" class="glitch-hover" data-text="MODO: JEOPARDY [AZUL]">MODO: JEOPARDY [AZUL]</button>
+            <button id="ent-start-btn" class="glitch-hover" data-text="MODO: EMPRENDIMIENTO">MODO: EMPRENDIMIENTO</button>
+            
+            <div style="margin-top: 2rem; opacity: 0.9;">
+                <img src="https://images4.imagebam.com/6d/71/09/ME1A51I1_o.png" alt="Socios" style="height: 3.5rem; filter: brightness(0) invert(1); image-rendering: pixelated; margin: 0 auto; display: block;">
+            </div>
+        </div>
+
+        <!-- PANTALLA DE JUEGO -->
+        <div id="game-container" class="w-full hidden px-2">
+            <div id="status-module" class="w-full flex flex-col">
+                <div class="flex justify-between items-center mb-2">
+                    <h2 id="game-title" class="font-bold text-lg sm:text-2xl glitchable" data-text="> MONITOR DE INTEGRIDAD">> MONITOR DE INTEGRIDAD</h2>
+                    <div class="flex items-center gap-2">
+                        <span id="status-icon" class="text-2xl">🛡️</span>
+                        <span id="status-text" class="text-sm hidden sm:inline">Sistema Estable</span>
+                    </div>
+                </div>
+                <div>
+                    <div class="flex justify-between text-xs mb-1">
+                        <span>INTEGRIDAD DEL FIREWALL</span>
+                        <span id="integrity-val">100%</span>
+                    </div>
+                    <div id="runway-container">
+                        <div id="runway-progress"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="word-display-jeopardy" class="hidden bg-blue-900/50 border-2 border-blue-400 p-4 text-center text-blue-200 mb-6 text-lg sm:text-xl rounded break-words"></div>
+            
+            <div id="word-display"></div>
+
+            <div id="hint-area" class="flex justify-center gap-2 sm:gap-4 mb-6">
+                <button id="hint-btn" class="bg-yellow-600 text-black px-4 py-2 font-bold hover:bg-yellow-500 glitch-hover" data-text="SOLICITAR_PISTA.exe">PISTA</button>
+                <button id="skip-btn" class="bg-blue-600 text-white px-4 py-2 font-bold hover:bg-blue-500 glitch-hover" data-text="REINICIAR_ENLACE.bat">↻ REINICIAR</button>
+                <p id="hint-text" class="hidden bg-gray-900 border border-green-500 px-4 py-2 text-green-400 text-sm"></p>
+            </div>
+
+            <div id="keyboard"></div>
+        </div>
+    </div>
+
+    <!-- MODAL (RESULTADOS - Fase 2 Actualizada) -->
+    <div id="modal" class="modal">
+        <div class="modal-content">
+            <div id="modal-icon" class="text-6xl mb-4"></div>
+            <h2 id="modal-title" class="text-2xl sm:text-3xl font-bold mb-2"></h2>
+            
+            <p class="text-gray-400 text-sm mb-1">> archivo_descifrado:</p>
+            <div id="modal-word" class="bg-gray-900 text-white p-2 text-xl font-mono mb-4 border border-gray-600 inline-block px-6 break-all"></div>
+            
+            <p class="text-gray-400 text-sm mb-1">> definición:</p>
+            <p id="modal-message" class="mb-4 text-lg font-bold border-b border-gray-700 pb-2"></p>
+            
+            <div class="mt-6 flex flex-col gap-2">
+                <button id="play-again-btn" class="modal-btn glitch-hover" data-text="REINICIAR SISTEMA">REINICIAR SISTEMA</button>
+                <button id="modal-menu-btn" class="modal-btn glitch-hover" data-text="REGRESAR AL MENÚ">REGRESAR AL MENÚ</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- PANTALLA DE GAME OVER (NUEVA DEL LINK) -->
+    <div id="lose-overlay">
+        <!-- Aplicar glitchable a elementos específicos -->
+        <p id="lose-message" class="font-extrabold mb-4 glitchable" data-text="GAME OVER">GAME OVER</p>
+        <img id="lose-logo" src="https://images4.imagebam.com/e1/2a/5d/ME163P2M_o.png" alt="Company Logo" class="hologram" onerror="this.style.display='none'">
+        <p id="lose-quote" class="hologram glitchable"></p> <!-- Added glitchable -->
+    </div>
+
+    <!-- EFECTOS -->
+    <div id="static-overlay"></div>
+    <div id="white-flash-overlay"></div>
+    <div id="red-flash-overlay"></div>
+    <div id="corruption-overlay"></div>
+
+    <script>
+        // --- CONSTANTES DE CONFIGURACIÓN ---
+        // URL DEL APP SCRIPT EXACTA DEL LINK PROPORCIONADO
+        const GOOGLE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwD6dfr-7l3FRP3_-gP-kzyQkEWdXbYkr1JlLRREgdXG-WKnGwPO73680NlSEYaQbOQ/exec';
+
+        // --- DOM Elements Definition ---
+        const digitalRainCanvas = document.getElementById('digital-rain-canvas');
+        const gameParticleCanvas = document.getElementById('game-particle-canvas');
+        const menuScreen = document.getElementById('menu-screen');
+        const registrationScreen = document.getElementById('registration-screen');
+        const gameContainer = document.getElementById('game-container');
+        const topControls = document.getElementById('top-controls');
+        const loadingScreen = document.getElementById('loading-screen');
+        
+        // Elementos de Carga Nuevos
+        const morphContainer = document.getElementById('morph-container');
+        const loadingPercent = document.getElementById('loading-percent');
+        const loadingFlash = document.getElementById('loading-flash');
+        const loadingBarFill = document.getElementById('loading-bar-fill');
+        const asciiSkull = document.getElementById('ascii-skull');
+        const loadingStatus = document.getElementById('loading-status');
+        
+        const wordDisplay = document.getElementById('word-display');
+        const wordDisplayJeopardy = document.getElementById('word-display-jeopardy');
+        const keyboardDiv = document.getElementById('keyboard');
+        const statusModule = document.getElementById('status-module');
+        const statusIcon = document.getElementById('status-icon');
+        const statusText = document.getElementById('status-text');
+        const runwayContainer = document.getElementById('runway-container');
+        const runwayProgress = document.getElementById('runway-progress');
+        const hintBtn = document.getElementById('hint-btn');
+        const skipBtn = document.getElementById('skip-btn');
+        const hintText = document.getElementById('hint-text');
+        
+        // Elements for modals/overlays
+        const modal = document.getElementById('modal');
+        const modalContent = document.querySelector('.modal-content');
+        const modalIcon = document.getElementById('modal-icon');
+        const modalTitle = document.getElementById('modal-title');
+        const modalWord = document.getElementById('modal-word');
+        const modalMessage = document.getElementById('modal-message');
+        const playAgainBtn = document.getElementById('play-again-btn');
+        const modalMenuBtn = document.getElementById('modal-menu-btn');
+        
+        // Elements for New Game Over
+        const loseOverlay = document.getElementById('lose-overlay');
+        const loseMessage = document.getElementById('lose-message');
+        const loseLogo = document.getElementById('lose-logo');
+        const loseQuote = document.getElementById('lose-quote');
+
+        // Buttons
+        const startGameBtn = document.getElementById('start-game-btn');
+        const jeopardyStartBtn = document.getElementById('jeopardy-start-btn');
+        const entStartBtn = document.getElementById('ent-start-btn');
+        const registerBtn = document.getElementById('register-btn');
+        const backToMenuBtn = document.getElementById('back-to-menu-btn');
+        const soundControl = document.getElementById('sound-control');
+        const registrationForm = document.getElementById('registration-form');
+        const registrationError = document.getElementById('registration-error');
+        // Overlays
+        const staticOverlay = document.getElementById('static-overlay');
+        const whiteFlashOverlay = document.getElementById('white-flash-overlay');
+        const redFlashOverlay = document.getElementById('red-flash-overlay');
+        const corruptionOverlay = document.getElementById('corruption-overlay');
+        
+        // --- LISTA DE PALABRAS EMPRENDIMIENTO (30 PALABRAS LIMPIAS) ---
+        // SE ELIMINARON B2B Y B2C POR TENER NÚMEROS
+        const entrepreneurWordsList = [
+            { word: 'STARTUP', hint: 'Empresa emergente con alto potencial de crecimiento escalable.' },
+            { word: 'PITCH', hint: 'Presentación breve para convencer a inversores sobre una idea de negocio.' },
+            { word: 'CANVAS', hint: 'Modelo de negocio visual que describe la propuesta de valor y clientes.' },
+            { word: 'NETWORKING', hint: 'Construcción de red de contactos profesionales para generar oportunidades.' },
+            { word: 'CROWDFUNDING', hint: 'Financiación colectiva de proyectos a través de plataformas online.' },
+            { word: 'BOOTSTRAPPING', hint: 'Emprender con pocos recursos propios sin inversión externa inicial.' },
+            { word: 'TARGET', hint: 'Público objetivo al que se dirige un producto o servicio.' },
+            { word: 'NICHO', hint: 'Segmento específico del mercado con necesidades no satisfechas.' },
+            { word: 'LEAD', hint: 'Usuario que ha mostrado interés y entregado sus datos de contacto.' },
+            { word: 'EMBUDO', hint: 'Proceso por el que pasa un cliente desde que te conoce hasta que compra.' },
+            { word: 'KPI', hint: 'Indicador clave de desempeño para medir el éxito de una acción.' },
+            { word: 'ROI', hint: 'Retorno de Inversión: medida de la rentabilidad de una inversión.' },
+            { word: 'FREELANCE', hint: 'Trabajador autónomo que ofrece servicios a múltiples clientes.' },
+            { word: 'MENTOR', hint: 'Persona con experiencia que guía y aconseja al emprendedor.' },
+            { word: 'INCUBADORA', hint: 'Organización que apoya a startups en sus etapas iniciales de desarrollo.' },
+            { word: 'ACELERADORA', hint: 'Programa intensivo para impulsar el crecimiento rápido de una startup.' },
+            { word: 'UNICORNIO', hint: 'Startup valorada en más de mil millones de dólares sin cotizar en bolsa.' },
+            { word: 'PIVOTAR', hint: 'Cambiar la estrategia del negocio manteniendo la visión original.' },
+            { word: 'ESCALABILIDAD', hint: 'Capacidad de crecer en ingresos sin aumentar proporcionalmente los costes.' },
+            { word: 'BRANDING', hint: 'Proceso de construcción y gestión de una marca.' },
+            { word: 'STAKEHOLDER', hint: 'Cualquier parte interesada afectada por las actividades de la empresa.' },
+            { word: 'CEO', hint: 'Director Ejecutivo, máximo responsable de la gestión de la empresa.' },
+            { word: 'MVP', hint: 'Producto Mínimo Viable: versión básica para validar una idea en el mercado.' },
+            { word: 'FEEDBACK', hint: 'Retroalimentación u opiniones de clientes para mejorar el producto.' },
+            { word: 'BUSINESSPLAN', hint: 'Documento que detalla los objetivos y estrategias del negocio.' },
+            { word: 'MARKETING', hint: 'Conjunto de estrategias para promocionar y vender productos.' },
+            { word: 'ECOMMERCE', hint: 'Comercio electrónico: compra y venta a través de internet.' },
+            { word: 'INVERSION', hint: 'Capital aportado para obtener beneficios futuros en el negocio.' }
+        ];
+
+        // --- LISTA CLÁSICA HACKER (82 PALABRAS EXACTAS - LIMPIA) ---
+        const classicWordsList = [
+            { word: 'BOTNET', hint: 'Red de dispositivos infectados y controlados a distancia por un atacante.' },
+            { word: 'CIBERDELITO', hint: 'Acto ilegal o malicioso realizado a través de internet o redes digitales.' },
+            { word: 'ALGORITMO', hint: 'Conjunto de reglas para procesar datos.' },
+            { word: 'CIBERATAQUE', hint: 'Intento deliberado de dañar, alterar o infiltrar un sistema informático.' },
+            { word: 'CIBERPOLICIA', hint: 'Unidad de seguridad encargada de investigar y prevenir delitos cibernéticos.' },
+            { word: 'BANNEAR', hint: 'Excluir o bloquear acceso digital.' },
+            { word: 'BLOQUEAR', hint: 'Impedir comunicación o acceso.' },
+            { word: 'CATFISHING', hint: 'Crear una identidad falsa en internet para engañar a otros.' },
+            { word: 'CIBERODIO', hint: 'Expresiones de odio en internet, por motivos como raza, género, etc.' },
+            { word: 'COMPRASONLINE', hint: 'Adquisición de bienes por internet.' },
+            { word: 'CORREOELECTRONICO', hint: 'Servicio de envío y recepción de mensajes a través de internet.' },
+            { word: 'CLICKBAIT', hint: 'Titulares engañosos diseñados para ganar clics que pueden llevar a sitios maliciosos.' },
+            { word: 'CYBERSEGURIDAD', hint: 'Medidas para proteger sistemas, datos y redes del acceso no autorizado.' },
+            { word: 'CONTROLPARENTAL', hint: 'Configuración que permiten a los padres supervisar el uso digital de sus hijos.' },
+            { word: 'CYBERACOSO', hint: 'Acoso cometido mediante medios digitales, como redes sociales o mensajes.' },
+            { word: 'CONTRASEÑA', hint: 'Clave secreta utilizada para acceder a sistemas o cuentas.' },
+            { word: 'HUELLADIGITAL', hint: 'Rastro de datos e información personal que dejas al navegar por internet.' },
+            { word: 'GEOLOCALIZACION', hint: 'Datos que pueden revelar la ubicación física de tu dispositivo y debes desactivar.' },
+            { word: 'CELULAR', hint: 'Teléfono móvil, dispositivo usado para comunicación digital.' },
+            { word: 'ROBODEIDENTIDAD', hint: 'Delito donde roban tus datos para hacerse pasar por ti en redes sociales.' },
+            { word: 'DEEPFAKE', hint: 'Audio o video fabricado con inteligencia artificial que simula la identidad de alguien.' },
+            { word: 'CIBERPANDILLAS', hint: 'Grupos criminales organizados que operan fraudes y extorsiones en internet.' },
+            { word: 'DOXING', hint: 'Publicar o divulgar datos privados públicamente.' },
+            { word: 'KEYLOGGER', hint: 'Software espía diseñado para registrar las teclas que pulsas y robar contraseñas.' },
+            { word: 'ENCRIPTADO', hint: 'Protección de datos mediante codificación.' },
+            { word: 'FACEBOOK', hint: 'Red social en línea.' },
+            { word: 'EXTORSION', hint: 'Delito en que se exige dinero o favores bajo amenaza.' },
+            { word: 'FAKENEWS', hint: 'Noticias falsas creadas para engañar o manipular.' },
+            { word: 'FLAMER', hint: 'Provocador agresivo en internet.' },
+            { word: 'SPYWARE', hint: 'Programa malicioso que recopila información de tu equipo de forma encubierta.' },
+            { word: 'FRAPING', hint: 'Usar cuentas ajenas para publicar contenido sin permiso.' },
+            { word: 'FRAUDES', hint: 'Engaños con intención de lucro.' },
+            { word: 'CONFIGURACION', hint: 'Ajustes de privacidad críticos que debes revisar para proteger tus cuentas.' },
+            { word: 'GOSSIP', hint: 'Chisme o rumor divulgado especialmente por redes sociales.' },
+            { word: 'GROOMING', hint: 'Engaño adulto para abusar de menores online.' },
+            { word: 'HACKER', hint: 'Persona experta en informática, a veces con fines ilícitos.' },
+            { word: 'HATER', hint: 'Persona que odia o ataca en redes.' },
+            { word: 'INGENIERIASOCIAL', hint: 'Engaño para obtener información confidencial.' },
+            { word: 'INTERNET', hint: 'Red global que conecta computadoras para compartir información.' },
+            { word: 'CREDENCIALES', hint: 'Tu nombre de usuario y contraseña usados para autenticarte y que nunca debes compartir.' },
+            { word: 'AUTENTICACION', hint: 'Proceso vital de verificar que eres el dueño legítimo de un perfil o cuenta.' },
+            { word: 'CORTAFUEGOS', hint: 'Sistema de seguridad que monitorea y bloquea accesos no autorizados a tu red.' },
+            { word: 'MOBBING', hint: 'Acoso en línea o grupal que debes frenar de inmediato reportando y bloqueando a los atacantes.' },
+            { word: 'NUDES', hint: 'Fotos íntimas compartidas digitalmente.' },
+            { word: 'OVERSHARING', hint: 'Compartir demasiada información personal en línea.' },
+            { word: 'VERIFICACION', hint: 'Paso extra de seguridad, como recibir un código SMS, para proteger tu inicio de sesión.' },
+            { word: 'PERFILFALSO', hint: 'Cuenta creada con identidad falsa en redes o plataformas digitales.' },
+            { word: 'PHISHING', hint: 'Engaño digital para robar datos.' },
+            { word: 'RANSOMWARE', hint: 'Virus que bloquea archivos y pide rescate para liberarlos.' },
+            { word: 'CIBERDEFENSA', hint: 'Conjunto de medidas y buenas prácticas para protegerte de ataques en la red.' },
+            { word: 'ANTIVIRUS', hint: 'Programa fundamental diseñado para detectar, prevenir y eliminar software malicioso.' },
+            { word: 'RESPALDO', hint: 'Copia de seguridad vital de tus datos para evitar perderlos en un ciberataque.' },
+            { word: 'PHARMING', hint: 'Ataque en el que se redirige tráfico web desde sitios legítimos a sitios falsos.' },
+            { word: 'PRIVACIDAD', hint: 'Derecho o capacidad de controlar la información personal.' },
+            { word: 'REDESSOCIALES', hint: 'Plataformas en línea donde los usuarios crean contenido y se conectan entre sí.' },
+            { word: 'CIBERAMENAZA', hint: 'Cualquier peligro potencial en la red que pueda comprometer tu seguridad o datos.' },
+            { word: 'VULNERABILIDAD', hint: 'Fallo de seguridad en un sistema que los ciberdelincuentes pueden explotar.' },
+            { word: 'METADATOS', hint: 'Información oculta en tus fotos que puede revelar tu ubicación exacta al compartirlas.' },
+            { word: 'SEGURIDADDIGITAL', hint: 'Protección de datos y dispositivos.' },
+            { word: 'SEXTING', hint: 'Envío de mensajes sexuales.' },
+            { word: 'SEXTORSION', hint: 'Chantaje con contenido íntimo.' },
+            { word: 'PARCHE', hint: 'Actualización de software o sistema operativo diseñada para tapar agujeros de seguridad.' },
+            { word: 'CIBERPREVENCION', hint: 'Educación y medidas activas para evitar ser víctima de engaños y delitos digitales.' },
+            { word: 'SKIMMING', hint: 'Robo de datos de tarjetas físicas.' },
+            { word: 'STALKER', hint: 'Persona que acosa o vigila obsesivamente a otra, especialmente en línea.' },
+            { word: 'ENLACESFALSOS', hint: 'Links maliciosos enviados por mensajes o correos para robar tus credenciales.' },
+            { word: 'SMISHING', hint: 'Variante de phishing que usa mensajes SMS para engañar.' },
+            { word: 'SKIMMINGNFC', hint: 'Robo de datos usando tecnología de comunicación sin contacto (NFC).' },
+            { word: 'PHREAKING', hint: 'Hackeo de redes de telecomunicaciones y sistemas telefónicos para realizar fraudes.' },
+            { word: 'TIRARBEEF', hint: 'Iniciar una pelea o discusión pública en redes o chats.' },
+            { word: 'ZERODAY', hint: 'Vulnerabilidad informática que los creadores del software aún no conocen ni han solucionado.' },
+            { word: 'TROLLEAR', hint: 'Provocar o molestar deliberadamente a otros en redes o foros.' },
+            { word: 'TROYANO', hint: 'Programa malicioso que aparenta ser útil pero permite accesos ocultos o daños.' },
+            { word: 'TWITTER', hint: 'Red social de microblogging donde se comparten mensajes cortos.' },
+            { word: 'UBICACION', hint: 'Información sobre dónde te encuentras, que puede compartirse.' },
+            { word: 'VAMPING', hint: 'Usar el móvil de madrugada.' },
+            { word: 'VISHING', hint: 'Phishing por llamadas telefónicas.' },
+            { word: 'VIRUS', hint: 'Software dañino para dispositivos.' },
+            { word: 'VIRTUALITOS', hint: 'Amistades exclusivamente digitales.' },
+            { word: 'WHATSAPP', hint: 'App de mensajería instantánea.' }
+        ];
+
+        // --- LISTA JEOPARDY (20 PALABRAS EXACTAS) ---
+        const jeopardyWordsList = [
+            { word: 'FRAUDE', hint: 'El Banco NO te pide datos por llamada: Si te llaman diciendo que "tienes un cargo no reconocido" y te piden tu NIP o contraseña, cuelga. Es un (PALABRA). Mejor ve al banco en persona.' },
+            { word: 'MARKETPLACE', hint: 'No deposites por adelantado en Facebook: Si compras algo en (PALABRA), paga con la entrega en un lugar público (como una plaza). Nada de "apártalo con 500 pesos".' },
+            { word: 'CONTRASEÑA', hint: 'Tu (PALABRA) no puede ser 123456: Ni tu fecha de cumpleaños. Ponle algo más difícil, mezcla letras y números.' },
+            { word: 'WIFIGRATIS', hint: 'No uses el (PALABRA) para el banco: Si estás en la plaza o en el camión con Wi-Fi gratis, no entres a tu app del banco. Usa tus propios datos para eso.' },
+            { word: 'DESCONOCIDOS', hint: 'No aceptes a (PALABRA) en el Feis: Si no lo conoces en persona, no lo aceptes. Pueden robar tus fotos o saber dónde trabajas.' },
+            { word: 'PANICO', hint: 'La llamada de (PALABRA) es falsa: Si te llaman gritando "¡Mamá, ayúdame!", cuelga inmediatamente y márcale tú a tu familiar. Casi siempre están bien y es una grabación.' },
+            { word: 'CELULAR', hint: 'Bloquea tu (PALABRA): Ponle PIN, patrón o huella a tu pantalla. Si se te pierde en la combi y no tiene bloqueo, entran a todo.' },
+            { word: 'MILAGROSAS', hint: 'Ofertas de trabajo (PALABRA): Si te ofrecen un trabajo de "gana 3,000 pesos diarios dando likes en Tik Tok" o trabajando 2 horas, es estafa piramidal o robo de datos.' },
+            { word: 'LINKS', hint: 'Cuidado con los (PALABRA): Si te llega un SMS que dice "Tu paquete no se pudo entregar, entra aquí", no le piques. Es para meterte virus.' },
+            { word: 'PERMISOS', hint: 'Revisa qué (PALABRA) das a las apps: ¿Por qué una app de linterna necesita ver tus contactos o tu ubicación? Si pide cosas raras, no la instales.' },
+            { word: 'PUBLICO', hint: 'El peligro del WiFi (PALABRA): Las redes abiertas (sin contraseña) son como gritar una conversación en medio de la calle; cualquiera con el equipo adecuado puede "escuchar" lo que escribes. Úsalas para ver videos, pero nunca para poner contraseñas o mover dinero.' },
+            { word: 'FAMOSOS', hint: 'Estafas por (PALABRA): Los estafadores crean perfiles falsos o anuncios usando fotos de artistas queridos (como Chayanne, Shakira o Messi) prometiendo que regalan dinero o autos. Te piden llenar formularios con tus datos personales para "reclamar el premio". Ojo: Es mentira, solo quieren robar tu identidad.' },
+            { word: 'BOT', hint: '¿Qué es un (PALABRA) y cómo identificarlo? Un "Bot" es un programa automático que se hace pasar por una persona en redes sociales. Se usan para inflar noticias falsas o atacar gente. Se identifican porque suelen no tener foto de perfil, tienen nombres con muchos números y publican lo mismo muchas veces por minuto.' },
+            { word: 'ADWARE', hint: '¿Qué es el (PALABRA)? Es un software molesto que llena su pantalla de anuncios sin control, incluso cuando no está navegando. Suele instalarse cuando bajamos aplicaciones gratuitas de dudosa procedencia. No solo es molesto, sino que gasta sus datos y batería.' },
+            { word: 'SEXTORSION', hint: 'El peligro de la (PALABRA): Esto ocurre cuando alguien te convence de enviar fotos intimas y luego te amenaza con publicarlas si no pagas dinero. Es importante saber que, aunque se pague, suelen pedir más. La solución es no enviar ese contenido y, si eso sucede, denunciar (Ley Olimpia).'},
+            { word: 'SPAM', hint: 'Cómo identificar y bloquear mensajes de (PALABRA): Para limpiar su bandeja de entrada de mensajes basura.' },
+            { word: 'LLAMADASDE', hint: 'Cómo bloquear (PALABRA) Spam en Android/iPhone: Reduzca el riesgo de contestar extorsiones.' },
+            { word: 'CONTRASEÑASEGURA', hint: 'Cómo crear una (PALABRA) y fácil de recordar: Evite usar fechas de nacimiento.' },
+            { word: 'WHATSAPP', hint: 'Ponle el Doble Candado a tu (PALABRA): Esto evita que te roben la cuenta aunque tengan tu chip.' },
+            { word: 'PRIVADO', hint: 'Cómo hacer (PALABRA) tu perfil de Facebook: Para que solo tus amigos vean tus fotos y y no los desconocidos.' }
+        ];
+
+        let currentMode = 'classic';
+        let currentWordObj = {};
+        let currentWord = '';
+        let currentHint = '';
+        let guessedLetters = [];
+        let wrongGuesses = 0;
+        const maxWrongGuesses = 6;
+        let isMuted = false, soundsReady = false;
+        let availableWords = [];
+        let missedLetters = [];
+        let isRegistered = localStorage.getItem('isRegistered') === 'true';
+        let isJeopardyMode = false;
+        let gameOverStormInterval = null; // Nuevo intervalo para efecto game over
+        
+        // ... [Resto de configuraciones de seguridad y Tone.js se mantienen igual] ...
+        
+        const jeopardySecurityStates = [
+            { icon: '🛡️', text: 'Sistema Operativo Estándar...', colorClass: 'text-blue-400' },
+            { icon: '⚠️', text: 'Consulta Inusual. Precaución.', colorClass: 'text-yellow-400' },
+            { icon: '☣️', text: 'Fallo de Segmento. Riesgo Bajo.', colorClass: 'text-orange-500' },
+            { icon: '🚨', text: 'Dato Corrupto. Riesgo Alto.', colorClass: 'text-red-500' },
+            { icon: '💥', text: 'Vulnerabilidad Explotada.', colorClass: 'text-red-600 animate-pulse' },
+            { icon: '☠️', text: 'BRECHA DETECTADA. Acceso Root.', colorClass: 'text-red-700 animate-ping' },
+            { icon: '💀', text: 'PÉRDIDA TOTAL DE DATOS.', colorClass: 'text-white' }
+        ];
+
+        const securityStates = [
+            { icon: '🛡️', text: 'Sistema Estable... por ahora.', colorClass: 'text-green-400' },
+            { icon: '⚠️', text: 'Anomalía Detectada. Investigue.', colorClass: 'text-yellow-400' },
+            { icon: '☣️', text: 'Alerta: Malware Potencial.', colorClass: 'text-orange-500' },
+            { icon: '🚨', text: 'ADVERTENCIA: Intrusión Activa.', colorClass: 'text-red-500' },
+            { icon: '💥', text: 'PELIGRO: Defensas Caídas.', colorClass: 'text-red-600 animate-pulse' },
+            { icon: '☠️', text: 'FALLO CRÍTICO: Escalada de Privilegios.', colorClass: 'text-red-700 animate-ping' },
+            { icon: '💀', text: 'BRECHA DE SEGURIDAD TOTAL.', colorClass: 'text-white' }
+        ];
+        
+        const winMessages = ["¡AMENAZA NEUTRALIZADA!", "SISTEMA SEGURO", "ACCESO CONCEDIDO", "FIREWALL RESTAURADO"];
+        const loseMessages = ["DATOS COMPROMETIDOS", "SISTEMA INFECTADO", "ACCESO DENEGADO", "BRECHA DE SEGURIDAD TOTAL"];
+
+        // --- GAME OVER QUOTES (Nuevo) ---
+        const hackerQuotes = [
+            "// 404: Conexión no encontrada. Estás solo.",
+            "// El firewall no pudo protegerte. La oscuridad te consume.",
+            "// No hay escondite. Te han encontrado.",
+            "// La única seguridad es la que no se pone a prueba.",
+            "// Error: La realidad se ha corrompida.",
+            "// Te vigilan. Siempre.",
+            "// Fin de la línea. No hay retorno."
+        ];
+
+        // --- HACKER LOGS MESSAGES (GAME OVER EXTRA) ---
+        const hackerLogMessages = [
+            "ACCESSING SYSTEM...",
+            "BYPASSING FIREWALL...",
+            "DELETING SYSTEM32...",
+            "UPLOADING PERSONAL_DATA.ZIP...",
+            "ENCRYPTING FILES...",
+            "SENDING GPS LOCATION...",
+            "CAMERA ACTIVATED...",
+            "MICROPHONE RECORDING...",
+            "BANK_DETAILS_EXPOSED.TXT...",
+            "ROOT ACCESS GRANTED.",
+            "FORMATTING DRIVE C:",
+            "INSTALLING MALWARE...",
+            "DOWNLOADING KEYLOGGER...",
+            "BRUTE FORCE ATTACK SUCCESSFUL.",
+            "IDENTITY THEFT COMPLETE."
+        ];
+
+        // --- LÓGICA DE SONIDO (Tone.js) ---
+        let noiseSynth, synth, polySynth, scaryErrorSynth, hintScrambleNoise;
+        let staticBurst, flatline, digitalLaugh, demonicLaugh;
+        let darkRumble;
+        let criticalFailSynth;
+        let winArpSynth;
+        let panicSynth;
+        let dreadArpSynth;
+        let jumpscareImpactNoise;
+        let buttonHorrorSynth;
+        
+        // New lightweight music vars
+        let bgBass, bgHigh, bgLoop;
+
+
+        function setupSounds() {
+            if (soundsReady) return;
+             try {
+                 // Optimization: Reduced polyphony/complexity where possible
+                 // FIX AUDIO MOBILE: Set latency hint for smoother playback
+                 Tone.context.latencyHint = 'playback'; 
+
+                 noiseSynth = new Tone.NoiseSynth({ noise: { type: 'white' }, envelope: { attack: 0.001, decay: 0.05, sustain: 0, release: 0.1 }, volume: -15 }).toDestination();
+                 synth = new Tone.Synth({ oscillator: { type: 'square' }, volume: -10, envelope: { attack: 0.01, decay: 0.1, sustain: 0.1, release: 0.1 } }).toDestination();
+                 
+                 // FIX AUDIO MOBILE: Reduced polyphony to avoid distortion/lag
+                 polySynth = new Tone.PolySynth(Tone.Synth, { volume: -3, maxPolyphony: 2 }).toDestination(); 
+
+                 const errorDistortion = new Tone.Distortion(0.7).toDestination();
+                 scaryErrorSynth = new Tone.NoiseSynth({ noise: { type: 'brown' }, volume: -1, envelope: { attack: 0.01, decay: 0.15, sustain: 0, release: 0.1 } }).connect(errorDistortion);
+
+                 hintScrambleNoise = new Tone.NoiseSynth({ noise: { type: 'white' }, volume: -10, envelope: { attack: 0.01, decay: 0.3, sustain: 0, release: 0.1 } }).toDestination();
+
+                 const burstDistortion = new Tone.Distortion(0.5).toDestination();
+                 staticBurst = new Tone.NoiseSynth({ noise: { type: 'pink' }, volume: -5, envelope: { attack: 0.001, decay: 0.08, sustain: 0, release: 0.05 } }).connect(burstDistortion);
+
+                 // Optimized Reverb (shorter decay/preDelay to save CPU)
+                 const flatlineReverb = new Tone.Reverb({ decay: 1.0, wet: 0.3, preDelay: 0.01 }).toDestination(); // Adjusted for mobile
+                 flatline = new Tone.Oscillator({ type: 'sawtooth', frequency: 120, volume: -5 }).connect(flatlineReverb);
+
+                 const laughCrusher = new Tone.BitCrusher(4).toDestination();
+                 digitalLaugh = new Tone.NoiseSynth({ noise: { type: "white" }, volume: -10, envelope: { attack: 0.05, decay: 0.1, release: 0.1, sustain: 0.1, attackCurve: "exponential", decayCurve: "exponential" } }).connect(laughCrusher);
+
+                 // Simplified Demonic Laugh Chain
+                 const demonicFilter = new Tone.Filter(800, "bandpass").toDestination(); 
+                 demonicLaugh = new Tone.NoiseSynth({ noise: { type: "brown" }, volume: -3, envelope: { attack: 0.1, decay: 1.8, sustain: 0, release: 0.5 } }).connect(demonicFilter);
+                 
+                 // Removed LFO on Filter for performance, or keep simple
+                 const laughLFO = new Tone.LFO({ frequency: "4n", min: 400, max: 1200, amplitude: 1 }).connect(demonicFilter.frequency);
+                 laughLFO.start();
+
+                 // Optimized Rumble
+                 const rumbleFilter = new Tone.Filter(200, "lowpass").toDestination();
+                 darkRumble = new Tone.PolySynth(Tone.Synth, { volume: -5, maxPolyphony: 2, oscillator: { type: 'sine' }, envelope: { attack: 0.01, decay: 0.5, sustain: 0.1, release: 0.8 } }).connect(rumbleFilter);
+
+                 const failDistortion = new Tone.Distortion(0.9).toDestination();
+                 criticalFailSynth = new Tone.NoiseSynth({ noise: { type: 'brown' }, volume: -1, envelope: { attack: 0.01, decay: 0.2, sustain: 0, release: 0.2 } }).connect(failDistortion);
+
+                 const panicDistortion = new Tone.Distortion(0.95).toDestination();
+                 panicSynth = new Tone.PolySynth(Tone.Synth, { volume: -3, maxPolyphony: 2, oscillator: { type: 'sawtooth' }, envelope: { attack: 0.005, decay: 0.1, sustain: 0.1, release: 0.5 } }).connect(panicDistortion);
+
+                 winArpSynth = new Tone.MonoSynth({ oscillator: { type: 'sawtooth' }, envelope: { attack: 0.005, decay: 0.1, sustain: 0.1, release: 0.2 }, filter: { Q: 2, type: 'lowpass', frequency: 1200 }, volume: -3 }).toDestination();
+
+                 const dreadDelay = new Tone.FeedbackDelay("8n", 0.4).toDestination();
+                 dreadArpSynth = new Tone.MonoSynth({ oscillator: { type: 'sawtooth' }, envelope: { attack: 0.01, decay: 0.5, sustain: 0.1, release: 1.0 }, filter: { Q: 5, type: 'highpass', frequency: 1000 }, volume: -Infinity }).connect(dreadDelay);
+                 new Tone.Sequence((time, note) => { if(dreadArpSynth) dreadArpSynth.triggerAttackRelease(note, "4n", time); }, ["C4", null, "G#4", null, null, "C5", null, null], "2n").start(0);
+
+                 // --- NEW LIGHTWEIGHT MUSIC SYSTEM ---
+                 const masterVol = new Tone.Volume(-10).toDestination();
+
+                 bgBass = new Tone.MembraneSynth({
+                     volume: -10,
+                     envelope: { attack: 0.01, decay: 0.5, sustain: 0, release: 0.1 }
+                 }).connect(masterVol);
+
+                 bgHigh = new Tone.Synth({
+                     oscillator: { type: "square" },
+                     envelope: { attack: 0.01, decay: 0.1, sustain: 0, release: 0.1 },
+                     volume: -25
+                 }).connect(masterVol);
+
+                 // Simple loop pattern
+                 bgLoop = new Tone.Loop(time => {
+                     // Heartbeat
+                     bgBass.triggerAttackRelease("C1", "8n", time);
+                     bgBass.triggerAttackRelease("C1", "8n", time + 0.5); // Heartbeat follow-up
+                     
+                     // Random high blip
+                     if(Math.random() > 0.7) {
+                         const note = Math.random() > 0.5 ? "C6" : "F6";
+                         bgHigh.triggerAttackRelease(note, "32n", time + Math.random());
+                     }
+                 }, "1n"); // Every measure
+                 // ------------------------------------
+
+                 const impactFilter = new Tone.Filter(200, "bandpass", -12).toDestination();
+                 impactFilter.Q.value = 5;
+                 jumpscareImpactNoise = new Tone.NoiseSynth({ noise: { type: "brown" }, volume: 0, envelope: { attack: 0.001, decay: 0.08, sustain: 0, release: 0.05 } }).connect(impactFilter);
+
+                 const buttonDist = new Tone.Distortion(0.8).toDestination();
+                 const buttonFilter = new Tone.Filter(5000, "highpass").connect(buttonDist);
+                 buttonHorrorSynth = new Tone.NoiseSynth({
+                     noise: { type: "white" },
+                     volume: -6, 
+                     envelope: { attack: 0.001, decay: 0.1, sustain: 0, release: 0.05 }
+                 }).connect(buttonFilter);
+
+
+                 Tone.Transport.bpm.value = 80;
+                 soundsReady = true;
+             } catch (error) {
+                 console.error("Failed to set up Tone.js sounds:", error);
+                 soundsReady = false;
+                 isMuted = true;
+             }
+        }
+
+        const playSound = (soundFunc) => {
+             // AUTO-RESUME CONTEXT IF SUSPENDED (Fixes "cutting out" sounds)
+             if (Tone.context.state !== 'running') {
+                 Tone.context.resume();
+             }
+             if (soundsReady && !isMuted) {
+                 try { soundFunc(); } catch (e) { console.warn("Sound play error:", e); }
+             }
+        };
+
+        const getTime = () => Math.max(Tone.now() + 0.005, Tone.context.currentTime + 0.005);
+
+
+        const playClickSound = () => playSound(() => { if(noiseSynth) { noiseSynth.triggerRelease(); noiseSynth.triggerAttackRelease("32n", getTime()); } });
+        const playCorrectSound = () => playSound(() => { if(synth) { synth.triggerRelease(); synth.triggerAttackRelease("C5", "16n", getTime()); } });
+        const playScaryErrorSound = () => playSound(() => { if(scaryErrorSynth) scaryErrorSynth.triggerAttackRelease("8n", getTime()); });
+        const playHintScrambleSound = () => playSound(() => { if(hintScrambleNoise) hintScrambleNoise.triggerAttackRelease("4n", getTime()); });
+        const playStaticBurstSound = () => playSound(() => { if(staticBurst) staticBurst.triggerAttackRelease("16n", getTime()); } );
+        const playFlatlineSound = (duration) => playSound(() => {
+             if(flatline) {
+                 const now = getTime();
+                 flatline.frequency.value = 120; 
+                 flatline.frequency.rampTo("C1", duration, now);
+                 flatline.start(now).stop(now + duration);
+             }
+         });
+        const playDigitalLaugh = () => playSound(() => { if(digitalLaugh){ digitalLaugh.envelope.decay = Math.random() * 0.2 + 0.05; digitalLaugh.triggerAttackRelease("0.2", getTime()); } });
+        const playDemonicLaugh = () => playSound(() => {
+             if (demonicLaugh) {
+                 demonicLaugh.triggerAttackRelease("2.0", getTime());
+             }
+         });
+
+        const playDarkChord = () => playSound(() => { if(darkRumble) darkRumble.triggerAttackRelease(["C2", "G#1", "F1"], "0.5s", getTime()); });
+        const playCriticalFailSound = () => playSound(() => { if(criticalFailSynth) criticalFailSynth.triggerAttackRelease("4n", getTime()); });
+        const playWinArp = () => playSound(() => {
+            if (!winArpSynth) return;
+            const notes = ["C5", "E5", "G5", "C6"];
+            const startTime = getTime();
+            const noteDuration = Tone.Time("32n").toSeconds();
+            notes.forEach((note, index) => {
+                Tone.Transport.scheduleOnce(time => { if (winArpSynth) winArpSynth.triggerAttackRelease(note, noteDuration, time); }, startTime + index * Tone.Time("16n").toSeconds());
+            });
+        });
+        const playPanicSound = () => playSound(() => {
+            if (!panicSynth || !noiseSynth) return;
+            const now = getTime();
+            panicSynth.triggerAttackRelease(["F#1", "C2", "F1"], "0.8s", now);
+            noiseSynth.triggerAttackRelease("8n", now + 0.01);
+        });
+        const playWinSound = () => playSound(() => { if(polySynth) polySynth.triggerAttackRelease(["C4", "E4", "G4", "C5"], "0.5s", getTime()); });
+        const playLoseSound = () => playSound(() => { if(polySynth) polySynth.triggerAttackRelease(["F3", "A#2", "D#2"], "0.8s", getTime()); });
+
+        const playJumpscareImpact = () => playSound(() => {
+            if (jumpscareImpactNoise) {
+                jumpscareImpactNoise.triggerAttackRelease("0.1s", getTime());
+            }
+        });
+
+        const playButtonHorrorSound = () => playSound(() => {
+            if (buttonHorrorSynth && jumpscareImpactNoise) {
+                const now = getTime();
+                buttonHorrorSynth.triggerAttackRelease("0.15s", now);
+                jumpscareImpactNoise.triggerAttackRelease("0.1s", now + 0.02);
+            }
+        });
+
+        const playEpicFailureSound = () => playSound(() => {
+            playCriticalFailSound();
+            playDemonicLaugh();
+            playFlatlineSound(4.0);
+            if(jumpscareImpactNoise) jumpscareImpactNoise.triggerAttackRelease("0.5s", getTime());
+            if(panicSynth) panicSynth.triggerAttackRelease(["C1", "F#1", "A1"], "1s", getTime());
+        });
+
+
+        // --- DIGITAL RAIN LOGIC (MENU) ---
+        const ctxRain = digitalRainCanvas ? digitalRainCanvas.getContext('2d') : null;
+        let animationFrameIdRain = null;
+        function setupDigitalRain() {
+            if (!digitalRainCanvas || !ctxRain) return;
+            digitalRainCanvas.width = window.innerWidth;
+            digitalRainCanvas.height = window.innerHeight;
+            const rainColor = isJeopardyMode ? 'rgba(0, 192, 255, 0.7)' : 'rgba(57, 255, 20, 0.7)';
+            
+            const characters = '01';
+            const fontSize = 16;
+            const columns = digitalRainCanvas.width / fontSize;
+            const drops = Array.from({ length: Math.ceil(columns) }).fill(1);
+            function drawRain() {
+                if (!ctxRain || !digitalRainCanvas) return; 
+                ctxRain.fillStyle = 'rgba(3, 3, 3, 0.05)';
+                ctxRain.fillRect(0, 0, digitalRainCanvas.width, digitalRainCanvas.height);
+                ctxRain.fillStyle = rainColor; 
+                ctxRain.font = `${fontSize}px monospace`;
+                for (let i = 0; i < drops.length; i++) {
+                    const text = characters[Math.floor(Math.random() * characters.length)];
+                    ctxRain.fillText(text, i * fontSize, drops[i] * fontSize);
+                    if (drops[i] * fontSize > digitalRainCanvas.height && Math.random() > 0.975) {
+                        drops[i] = 0;
+                    }
+                    drops[i]++;
+                }
+            }
+            if (animationFrameIdRain !== null) { cancelAnimationFrame(animationFrameIdRain); animationFrameIdRain = null;}
+            function animateRain() { drawRain(); animationFrameIdRain = requestAnimationFrame(animateRain); }
+            if (digitalRainCanvas && digitalRainCanvas.style.display !== 'none') {
+                 animateRain();
+            }
+        }
+        function stopDigitalRain() { if (animationFrameIdRain !== null) { cancelAnimationFrame(animationFrameIdRain); animationFrameIdRain = null; } }
+
+
+        // --- LÓGICA DE PARTÍCULAS DEL JUEGO ---
+        const ctxGameParticles = gameParticleCanvas ? gameParticleCanvas.getContext('2d') : null;
+        let gameParticles = [];
+        let gameParticleAnimationId = null;
+        const hackerChars = ['0', '1', '{', '}', '<', '>', '/', '*', '$', '[', ']', '|', '&', '%', '#', '?', '!'];
+        function resizeGameCanvas() { 
+            if (!gameParticleCanvas) return; 
+            gameParticleCanvas.width = window.innerWidth; 
+            gameParticleCanvas.height = window.innerHeight; 
+        }
+
+        class GameParticle {
+            constructor() {
+                if (!gameParticleCanvas) return;
+                this.x = Math.random() * gameParticleCanvas.width;
+                this.y = Math.random() * gameParticleCanvas.height;
+                this.char = hackerChars[Math.floor(Math.random() * hackerChars.length)];
+                this.speedX = (Math.random() - 0.5) * 0.3;
+                this.speedY = (Math.random() - 0.5) * 0.3;
+                this.size = Math.random() * 12 + 8;
+                this.opacity = Math.random() * 0.4 + 0.1;
+                
+                // Color logic based on mode
+                if (isJeopardyMode) {
+                    this.color = `rgba(0, 192, 255, ${this.opacity})`;
+                } else if (currentMode === 'entrepreneur') {
+                    // Mix of Gold and Blue for Entrepreneur Mode
+                    this.color = Math.random() > 0.5 
+                        ? `rgba(255, 215, 0, ${this.opacity})` // Gold
+                        : `rgba(30, 58, 138, ${this.opacity})`; // Deep Blue
+                } else {
+                    this.color = `rgba(255, 255, 255, ${this.opacity})`;
+                }
+            }
+            update() {
+                if (!gameParticleCanvas) return;
+                this.x += this.speedX;
+                this.y += this.speedY;
+                if (Math.random() < 0.02) this.char = hackerChars[Math.floor(Math.random() * hackerChars.length)];
+                if (this.x > gameParticleCanvas.width + 10 || this.x < -10) this.speedX *= -1;
+                if (this.y > gameParticleCanvas.height + 10 || this.y < -10) this.speedY *= -1;
+            }
+            draw() {
+                if (!ctxGameParticles) return;
+                ctxGameParticles.fillStyle = this.color;
+                ctxGameParticles.font = `${this.size}px monospace`;
+                ctxGameParticles.fillText(this.char, this.x, this.y);
+            }
+        }
+        function initGameParticles() {
+            if (!gameParticleCanvas) return;
+            gameParticles = [];
+            let n = (gameParticleCanvas.width * gameParticleCanvas.height) / 10000;
+            n = Math.min(n, 150);
+            for (let i = 0; i < n; i++) { gameParticles.push(new GameParticle()); }
+        }
+        function animateGameParticles() {
+            if (!ctxGameParticles || !gameParticleCanvas) return;
+            ctxGameParticles.clearRect(0, 0, gameParticleCanvas.width, gameParticleCanvas.height);
+            gameParticles.forEach(p => { if(p) { p.update(); p.draw(); } });
+            gameParticleAnimationId = requestAnimationFrame(animateGameParticles);
+        }
+        function stopGameParticles() { if (gameParticleAnimationId !== null) { cancelAnimationFrame(gameParticleAnimationId); gameParticleAnimationId = null; if (ctxGameParticles && gameParticleCanvas) ctxGameParticles.clearRect(0, 0, gameParticleCanvas.width, gameParticleCanvas.height); } }
+
+
+        // --- Glitch Effect Logic ---
+        let glitchInterval = null; 
+        function startGlitchEffect() {
+            stopGlitchEffect(); 
+            const glitchTargets = document.querySelectorAll('#menu-screen h1, #menu-screen p, #start-game-btn, #jeopardy-start-btn, #registration-screen h1, #registration-screen p, #lose-overlay .glitchable');
+            glitchTargets.forEach(el => { if(el) el.setAttribute('data-text', el.textContent || ''); });
+            glitchInterval = setInterval(() => {
+                glitchTargets.forEach(el => {
+                    const isVisible = (el.closest('#menu-screen') && !menuScreen.classList.contains('hidden')) || 
+                                      (el.closest('#registration-screen') && !registrationScreen.classList.contains('hidden')) ||
+                                      (el.closest('#lose-overlay') && loseOverlay.classList.contains('visible'));
+                                      
+                    if (el && isVisible && Math.random() < 0.3) { 
+                        el.classList.add('glitch-active');
+                        setTimeout(() => { if (el) el.classList.remove('glitch-active'); }, Math.random() * 200 + 100); 
+                    } else if (el) { el.classList.remove('glitch-active'); }
+                });
+            }, Math.random() * 1500 + 500); 
+        }
+        function stopGlitchEffect() {
+            if (glitchInterval) { clearInterval(glitchInterval); glitchInterval = null; }
+            document.querySelectorAll('#menu-screen h1, #menu-screen p, #start-game-btn, #jeopardy-start-btn, #registration-screen h1, #registration-screen p, #lose-overlay .glitchable').forEach(el => { if (el) el.classList.remove('glitch-active'); });
+        }
+
+        // --- Random Corruption Logic ---
+        let corruptionInterval = null;
+        function startRandomCorruption() {
+            stopRandomCorruption();
+            const corruptibleElements = document.querySelectorAll('#game-title, .letter-box, .keyboard-btn, #status-text');
+            corruptionInterval = setInterval(() => {
+                if (Math.random() < 0.1 && corruptibleElements.length > 0) {
+                    const el = corruptibleElements[Math.floor(Math.random() * corruptibleElements.length)];
+                    el.classList.add('random-corruption');
+                    setTimeout(() => { el.classList.remove('random-corruption'); }, Math.random() * 300 + 100);
+                }
+            }, 1000);
+        }
+        function stopRandomCorruption() {
+            if (corruptionInterval) { clearInterval(corruptionInterval); corruptionInterval = null; }
+            document.querySelectorAll('.random-corruption').forEach(el => el.classList.remove('random-corruption'));
+        }
+
+        function getLocalAdvice(wordKey) {
+            const list = isJeopardyMode ? jeopardyWordsList : (currentMode === 'entrepreneur' ? entrepreneurWordsList : classicWordsList);
+            const entry = list.find(item => item.word === wordKey);
+            if (entry && entry.advice) { return entry.advice; }
+            return "Mantén tus sistemas actualizados.";
+        }
+
+        // --- LÓGICA DEL JUEGO ---
+        function initGame(mode) {
+             if (!wordDisplay || !keyboardDiv || !gameContainer || !topControls) { console.error("Essential game elements not found."); return; }
+             
+             currentMode = mode;
+             isJeopardyMode = (mode === 'jeopardy');
+             
+             // --- FIX: ESTRICTA SEPARACIÓN DE LISTAS ---
+             let activeList = [];
+             if (mode === 'jeopardy') {
+                 activeList = jeopardyWordsList;
+             } else if (mode === 'entrepreneur') {
+                 activeList = entrepreneurWordsList;
+             } else {
+                 activeList = classicWordsList;
+             }
+             
+             // --- FIX: SIEMPRE REINICIAR LA BOLSA DE PALABRAS AL CAMBIAR DE MODO ---
+             // Esto asegura que no queden palabras "sobrantes" del modo anterior
+             availableWords = [...activeList];
+             
+             const randomIndex = Math.floor(Math.random() * availableWords.length);
+             const selectedEntry = availableWords[randomIndex];
+             currentWordObj = selectedEntry; 
+             availableWords.splice(randomIndex, 1); // Quitar palabra usada
+             
+             currentWord = selectedEntry.word;
+             currentHint = selectedEntry.hint; 
+             
+             resetGame(); 
+             renderWord(); 
+             renderKeyboard();
+
+             if(isJeopardyMode) {
+                 document.body.classList.add('jeopardy-mode');
+                 wordDisplayJeopardy.classList.remove('hidden');
+                 wordDisplayJeopardy.textContent = currentHint.replace('(PALABRA)', '...').toUpperCase();
+                 hintBtn.classList.add('hidden');
+                 document.getElementById('game-title').textContent = '> [MODO] JEOPARDY_PROTOCOL_ACTIVO';
+             } else {
+                 document.body.classList.remove('jeopardy-mode');
+                 wordDisplayJeopardy.classList.add('hidden');
+                 hintBtn.classList.remove('hidden');
+                 document.getElementById('game-title').textContent = '> [ALERTA] DATA_CORE_UNSTABLE';
+             }
+
+             if (menuScreen) menuScreen.classList.add('hidden');
+             if (registrationScreen) registrationScreen.classList.add('hidden');
+             if (gameContainer) gameContainer.classList.remove('hidden');
+             if (topControls) topControls.classList.remove('hidden');
+             if (loseOverlay) loseOverlay.classList.remove('visible'); 
+             
+             stopDigitalRain();
+             if (gameParticleCanvas) {
+                 gameParticleCanvas.classList.remove('hidden');
+                 resizeGameCanvas();
+                 initGameParticles();
+                 stopGameParticles(); 
+                 animateGameParticles(); 
+             }
+             document.body.classList.add('in-game-background');
+             
+             if (soundsReady && Tone.Transport.state === 'started' && !isMuted) {
+                 if (bgLoop) bgLoop.start(0);
+                 if (dreadArpSynth) dreadArpSynth.volume.rampTo(-12, 0.8);
+             }
+        }
+        
+        function initClassicGame() { initGame('classic'); }
+        function initJeopardyGame() { initGame('jeopardy'); }
+        function initEntrepreneurGame() { initGame('entrepreneur'); }
+
+        function resetGame() { 
+            guessedLetters = []; wrongGuesses = 0; missedLetters = []; 
+            if (hintBtn) hintBtn.classList.remove('hidden'); 
+            if (hintText) hintText.classList.add('hidden'); 
+            if (statusModule) statusModule.classList.remove('critical-danger'); 
+            if (runwayContainer) runwayContainer.classList.remove('critical-danger'); 
+            if (runwayProgress) runwayProgress.classList.remove('critical-danger'); 
+            
+            document.body.classList.remove('full-glitch');
+            // Remove shake classes
+            if(gameContainer) {
+                gameContainer.classList.remove('shake-mild');
+                gameContainer.classList.remove('shake-hard');
+                gameContainer.classList.remove('shake-extreme'); // Ensure extreme shake is removed
+            }
+
+            stopRandomCorruption(); 
+            updateSecurityStatus(); 
+            if (wordDisplayJeopardy) wordDisplayJeopardy.textContent = currentHint ? currentHint.replace('(PALABRA)', '...').toUpperCase() : '';
+            if (hintBtn) hintBtn.classList.toggle('hidden', isJeopardyMode);
+            // No ocultar advice section aquí, se maneja en modal
+            startRandomCorruption(); 
+        }
+
+        function renderWord() {
+            if (!wordDisplay || !currentWord) return;
+            wordDisplay.innerHTML = '';
+            currentWord.split('').forEach((letter, index) => {
+                const lc = document.createElement('div');
+                lc.className = 'letter-box flex items-center justify-center font-bold transform';
+                lc.setAttribute('data-letter', letter);
+                if (guessedLetters.includes(letter)) {
+                    lc.textContent = letter;
+                    lc.classList.add('letter-reveal');
+                    lc.style.animationDelay = `${index * 50}ms`;
+                } else if (missedLetters.includes(letter)) {
+                    lc.textContent = '?'; 
+                    lc.classList.add('corrupt-block');
+                } else {
+                    lc.textContent = ''; 
+                }
+                wordDisplay.appendChild(lc);
+            });
+        }
+        function renderKeyboard() { 
+            if (!keyboardDiv) return; 
+            keyboardDiv.innerHTML = ''; 
+            'ABCDEFGHIJKLMNÑOPQRSTUVWXYZ'.split('').forEach(letter => { 
+                const btn = document.createElement('button'); 
+                btn.textContent = letter; 
+                btn.className = 'keyboard-btn disabled:opacity-20 disabled:cursor-not-allowed'; 
+                btn.addEventListener('click', () => handleGuess(letter)); 
+                const ig = guessedLetters.includes(letter); 
+                const ic = currentWord ? currentWord.includes(letter) : false; 
+                if (ig) { 
+                    btn.disabled = true; 
+                    if (!ic) btn.classList.add('key-corrupt'); 
+                } 
+                keyboardDiv.appendChild(btn); 
+            }); 
+        }
+
+        function triggerButtonHorrorEffect(buttonElement) {
+            if (!buttonElement) return;
+            playButtonHorrorSound(); 
+            
+            // EFECTO EXTREMO: Temblor fuerte en todo el cuerpo
+            document.body.classList.add('shake-extreme');
+            document.body.classList.add('screen-invert'); // Flash invertido
+            
+            // EFECTO VISUAL COLAPSO: Distorsión visual rápida
+            document.body.classList.add('visual-collapse');
+
+            setTimeout(() => {
+                document.body.classList.remove('shake-extreme');
+                document.body.classList.remove('screen-invert');
+                document.body.classList.remove('visual-collapse');
+            }, 300);
+
+            if (staticOverlay) {
+                staticOverlay.classList.add('visible');
+                setTimeout(() => { if (staticOverlay) staticOverlay.classList.remove('visible'); }, 150);
+            }
+            if (redFlashOverlay) {
+                redFlashOverlay.classList.add('visible');
+                setTimeout(() => { if (redFlashOverlay) redFlashOverlay.classList.remove('visible'); }, 100);
+            }
+            buttonElement.classList.add('button-glitch-active');
+            setTimeout(() => {
+                if (buttonElement) {
+                    buttonElement.classList.remove('button-glitch-active');
+                    buttonElement.style.backgroundColor = '';
+                    buttonElement.style.color = '';
+                    buttonElement.style.boxShadow = '';
+                }
+            }, 300); 
+        }
+
+        function triggerHintEffects() { 
+            if (isJeopardyMode) return; 
+            playDarkChord();playHintScrambleSound();playDigitalLaugh();playStaticBurstSound();playScaryErrorSound();if(redFlashOverlay)redFlashOverlay.classList.add('visible');if(staticOverlay)staticOverlay.classList.add('visible');setTimeout(()=>{if(redFlashOverlay)redFlashOverlay.classList.remove('visible');if(staticOverlay)staticOverlay.classList.remove('visible');},350);document.body.style.backgroundColor='var(--hacker-alert-yellow)';setTimeout(()=>document.body.style.backgroundColor='',150);document.body.classList.add('screen-invert');setTimeout(()=>document.body.classList.remove('screen-invert'),80);setTimeout(()=>document.body.classList.add('screen-invert'),160);setTimeout(()=>document.body.classList.remove('screen-invert'),240);setTimeout(()=>document.body.classList.add('screen-invert'),320);setTimeout(()=>document.body.classList.remove('screen-invert'),400);if(gameContainer)gameContainer.classList.add('glitch-active');setTimeout(()=>{if(gameContainer)gameContainer.classList.remove('glitch-active');if(hintText&&hintBtn){hintText.textContent=`> ${currentHint}`;hintBtn.classList.add('hidden');hintText.classList.remove('hidden');}},500); 
+        }
+
+        function triggerWrongGuessEffects() {
+             playCriticalFailSound(); playStaticBurstSound(); playDigitalLaugh();
+
+             // New Jumpscare Flash WITHOUT Skulls (STROBE EFFECT - MASIVO Y AGRESIVO)
+             if (whiteFlashOverlay) {
+                 // Important para forzar visualización
+                 whiteFlashOverlay.style.cssText = "display: flex !important; z-index: 9999 !important; opacity: 1 !important;";
+                 
+                 setTimeout(() => whiteFlashOverlay.style.display = 'none', 50);
+                 setTimeout(() => whiteFlashOverlay.style.display = 'flex', 100);
+                 setTimeout(() => whiteFlashOverlay.style.display = 'none', 150);
+                 setTimeout(() => whiteFlashOverlay.style.display = 'flex', 200);
+                 setTimeout(() => {
+                     whiteFlashOverlay.style.display = '';
+                     whiteFlashOverlay.style.cssText = ''; // Limpiar estilos inline
+                     whiteFlashOverlay.classList.remove('visible');
+                 }, 300);
+             }
+
+             document.body.classList.add('screen-invert');
+             setTimeout(()=>document.body.classList.remove('screen-invert'),50);
+             setTimeout(()=>document.body.classList.add('screen-invert'),100);
+             setTimeout(()=>document.body.classList.remove('screen-invert'),150);
+
+             if(staticOverlay) staticOverlay.classList.add('visible');
+             setTimeout(()=>{ if(staticOverlay) staticOverlay.classList.remove('visible'); }, 300);
+
+             if (wordDisplay) wordDisplay.classList.add('word-glitch-error');
+             setTimeout(() => { if (wordDisplay) wordDisplay.classList.remove('word-glitch-error'); }, 400); 
+             
+             // Trigger new glitch impact
+             document.body.classList.add('glitch-impact');
+             setTimeout(() => document.body.classList.remove('glitch-impact'), 400);
+
+             // --- NEW GLITCH SLICE EFFECT ---
+             document.body.classList.add('glitch-slice');
+             setTimeout(() => document.body.classList.remove('glitch-slice'), 200);
+
+             // --- NUEVO TERREMOTO VIOLENTO ---
+             document.body.classList.add('shake-earthquake');
+             setTimeout(() => document.body.classList.remove('shake-earthquake'), 500);
+
+             // --- EFECTO TV VIEJA / PERDIENDO SEÑAL ---
+             document.body.classList.add('tv-signal-loss');
+             setTimeout(() => document.body.classList.remove('tv-signal-loss'), 500);
+        }
+
+        function triggerWinSequence() { 
+            stopRandomCorruption();
+            playWinSound();playWinArp();playStaticBurstSound();
+            
+            // Remove shake
+            if(gameContainer) {
+                gameContainer.classList.remove('shake-mild');
+                gameContainer.classList.remove('shake-hard');
+                gameContainer.classList.remove('shake-extreme');
+            }
+            document.body.classList.remove('shake-earthquake'); // Limpiar terremoto
+
+            const winColor = isJeopardyMode ? 'var(--jeopardy-blue-primary)' : 'var(--hacker-green)';
+            document.body.style.backgroundColor=winColor;
+            setTimeout(()=>document.body.style.backgroundColor='',100);
+            
+            triggerConfetti();
+            if(statusModule)statusModule.classList.remove('critical-danger');
+            if(runwayContainer)runwayContainer.classList.remove('critical-danger');
+            if(runwayProgress)runwayProgress.classList.remove('critical-danger');
+            setTimeout(()=>showModal(true),500); 
+        }
+
+        // --- FUNCIÓN HELPER PARA BLOQUES ALEATORIOS ---
+        function spawnGlitchBlocks() {
+            if (gameOverStormInterval) clearInterval(gameOverStormInterval);
+            
+            const overlay = document.getElementById('lose-overlay');
+            if (!overlay) return;
+
+            gameOverStormInterval = setInterval(() => {
+                if (!overlay.classList.contains('visible')) {
+                    clearInterval(gameOverStormInterval);
+                    return;
+                }
+                
+                const block = document.createElement('div');
+                block.className = 'glitch-block';
+                
+                // Random position and size
+                const w = Math.random() * 200 + 50;
+                const h = Math.random() * 50 + 10;
+                const x = Math.random() * 100;
+                const y = Math.random() * 100;
+                
+                block.style.width = w + 'px';
+                block.style.height = h + 'px';
+                block.style.left = x + '%';
+                block.style.top = y + '%';
+                
+                // Random color based on mode slightly handled by CSS currentColor, but we can force inversion
+                if (Math.random() > 0.5) block.style.filter = 'invert(1)';
+                
+                overlay.appendChild(block);
+                
+                // Remove quickly
+                setTimeout(() => block.remove(), Math.random() * 200 + 50);
+            }, 100);
+        }
+
+        // --- FUNCION PARA GENERAR REGISTROS HACKER EN GAME OVER ---
+        function spawnHackerLogs() {
+            const overlay = document.getElementById('lose-overlay');
+            if (!overlay) return;
+
+            // Limpiar logs anteriores si los hay (opcional)
+            const existingLogs = overlay.querySelectorAll('.hacker-log-entry');
+            existingLogs.forEach(el => el.remove());
+
+            // Crear nuevos logs periódicamente
+            const logInterval = setInterval(() => {
+                if (!overlay.classList.contains('visible')) {
+                    clearInterval(logInterval);
+                    return;
+                }
+
+                const log = document.createElement('div');
+                log.className = 'hacker-log-entry';
+                log.textContent = `> ${hackerLogMessages[Math.floor(Math.random() * hackerLogMessages.length)]}`;
+                
+                // Posición aleatoria
+                log.style.left = `${Math.random() * 80 + 10}%`;
+                log.style.top = `${Math.random() * 80 + 10}%`;
+                log.style.color = 'currentColor'; // Hereda el color del modo (rojo, azul, dorado)
+                
+                // Tamaño variable
+                log.style.fontSize = `${Math.random() * 10 + 12}px`;
+
+                overlay.appendChild(log);
+
+                // Eliminar después de la animación
+                setTimeout(() => log.remove(), 3000);
+
+            }, 200); // Frecuencia de aparición rápida
+        }
+
+        function triggerLoseSequence() {
+             stopGlitchEffect();
+             stopRandomCorruption(); 
+
+             // Stop shake completely for clarity IMMEDIATELY before game over logic
+             if(gameContainer) {
+                gameContainer.classList.remove('shake-mild');
+                gameContainer.classList.remove('shake-hard');
+                gameContainer.classList.remove('shake-extreme');
+             }
+             document.body.classList.remove('shake-earthquake');
+
+             if(soundsReady&&Tone.Transport.state==='started'){if(bgLoop) bgLoop.stop(); if(dreadArpSynth)dreadArpSynth.volume.rampTo(-Infinity,0.5);setTimeout(()=>{if(Tone.Transport.state==='started')Tone.Transport.stop();},600);}
+             
+             if(gameContainer)gameContainer.classList.add('hidden');if(topControls)topControls.classList.add('hidden');
+             
+             playEpicFailureSound();
+             
+             // --- NUEVO GAME OVER LOGIC (DEL LINK) ---
+             // Seleccionar color basado en el modo
+             if (loseOverlay) {
+                 loseOverlay.classList.remove('mode-jeopardy', 'mode-entrepreneur', 'mode-classic');
+                 
+                 if (currentMode === 'jeopardy') {
+                     loseOverlay.classList.add('mode-jeopardy');
+                 } else if (currentMode === 'entrepreneur') {
+                     loseOverlay.classList.add('mode-entrepreneur');
+                 } else {
+                     loseOverlay.classList.add('mode-classic');
+                 }
+
+                 loseOverlay.classList.add('visible');
+                 loseOverlay.classList.add('game-over-storm'); // Activar efecto tormenta
+                 loseOverlay.classList.add('digital-abyss'); // Activar nuevo efecto abismo
+                 
+                 // Activar el logo poseído
+                 if (loseLogo) {
+                     loseLogo.classList.add('watermark-possessed');
+                 }
+
+                 // Glitch Text Animation - AHORA MÁS LENTO (300ms)
+                 if(loseMessage){
+                     loseMessage.textContent=''; 
+                     const lt="GAME OVER"; 
+                     let i=0;
+                     const ti=setInterval(()=>{
+                         if(loseMessage&&i<lt.length){loseMessage.textContent+=lt[i];i++;}
+                         else{clearInterval(ti);}
+                     },300); // Ralentizado de 100ms a 300ms
+                 }
+
+                 // Random Quote
+                 const rq = hackerQuotes[Math.floor(Math.random()*hackerQuotes.length)];
+                 if(loseQuote) {
+                     loseQuote.textContent = rq;
+                     loseQuote.setAttribute('data-text', rq); 
+                 }
+
+                 // Start Glitch
+                 setTimeout(startGlitchEffect, 100); 
+                 
+                 // Start Extra Glitch Storm (Bloques)
+                 spawnGlitchBlocks();
+
+                 // Start Hacker Logs (Textos)
+                 spawnHackerLogs();
+                 
+                 // SHOW DIGITAL RAIN BEHIND GAME OVER
+                 if (digitalRainCanvas) { 
+                     digitalRainCanvas.style.display = 'block'; 
+                     setupDigitalRain(); 
+                 }
+
+                 // Close automatically after 4s (or handle via click elsewhere if desired, staying with the logic from the link which had a timeout)
+                 setTimeout(()=>{
+                     stopGlitchEffect(); 
+                     if (gameOverStormInterval) clearInterval(gameOverStormInterval);
+                     if(loseOverlay){
+                         loseOverlay.classList.remove('visible');
+                         loseOverlay.classList.remove('game-over-storm');
+                         loseOverlay.classList.remove('digital-abyss');
+                     }
+                     if (loseLogo) loseLogo.classList.remove('watermark-possessed');
+                     if (digitalRainCanvas) { digitalRainCanvas.style.display = 'none'; stopDigitalRain(); }
+                     showModal(false);
+                 }, 4000);
+             }
+        }
+
+        function handleGuess(letter) {
+            if (guessedLetters.includes(letter) || !keyboardDiv || !currentWord) return; 
+            playClickSound();
+            guessedLetters.push(letter);
+            let button = null; if (keyboardDiv.children) { button = Array.from(keyboardDiv.children).find(btn => btn.textContent === letter); }
+            if (button) button.disabled = true;
+            if (currentWord.includes(letter)) {
+                playCorrectSound();
+                if (button) button.classList.add('correct');
+                // SOLO RENDERIZAR SI ACIERTA (Evita flickering en fallo)
+                renderWord(); 
+            } else {
+                wrongGuesses++; missedLetters.push(letter);
+                if (button) {
+                    button.classList.add('wrong');
+                    setTimeout(() => { if (button) { button.classList.remove('wrong'); button.classList.add('key-corrupt'); } }, 300);
+                }
+                triggerWrongGuessEffects(); updateSecurityStatus();
+            }
+            checkGameState();
+        }
+
+        function updateSecurityStatus() {
+            if (!runwayProgress || !statusIcon || !statusText || !statusModule || !runwayContainer) return;
+            const percentage = Math.max(0, 100 - (wrongGuesses / maxWrongGuesses) * 100);
+            runwayProgress.style.width = `${percentage}%`; runwayProgress.textContent = `${Math.round(percentage)}%`;
+            
+            const activeStates = isJeopardyMode ? jeopardySecurityStates : securityStates;
+            const stateIndex = Math.min(wrongGuesses, activeStates.length - 1);
+            const state = activeStates[stateIndex];
+            
+            statusIcon.textContent = state.icon;
+            statusIcon.className = 'text-3xl sm:text-4xl transition-transform duration-300 transform';
+            
+            statusModule.classList.remove('critical-danger'); runwayContainer.classList.remove('critical-danger'); runwayProgress.classList.remove('critical-danger');
+            statusIcon.classList.remove(...securityStates.map(s => s.colorClass.split(' ')).flat());
+            statusIcon.classList.remove(...jeopardySecurityStates.map(s => s.colorClass.split(' ')).flat());
+            
+            const classesToAdd = (state.colorClass || 'text-green-400').split(' ');
+            statusIcon.classList.add(...classesToAdd);
+            
+            // --- MANEJO DE TEMBLOR DE PANTALLA ---
+            if(gameContainer) {
+                gameContainer.classList.remove('shake-mild', 'shake-hard', 'shake-extreme'); // Reset shake
+                
+                if (wrongGuesses > 0 && wrongGuesses < maxWrongGuesses - 1) {
+                    // Temblor suave al fallar (durante un momento)
+                    void gameContainer.offsetWidth; // Trigger reflow
+                    gameContainer.classList.add('shake-mild');
+                    setTimeout(() => gameContainer.classList.remove('shake-mild'), 300);
+                } else if (wrongGuesses === maxWrongGuesses - 1) {
+                    // Temblor FUERTE constante si queda 1 vida
+                    gameContainer.classList.add('shake-hard');
+                }
+            }
+
+            if (wrongGuesses >= maxWrongGuesses - 2 && wrongGuesses < maxWrongGuesses) {
+                 statusIcon.classList.add('critical-glitch'); statusModule.classList.add('critical-danger');
+                 runwayContainer.classList.add('critical-danger'); runwayProgress.classList.add('critical-danger');
+                 document.body.classList.add('full-glitch');
+            } else if (wrongGuesses === maxWrongGuesses) {
+                 statusIcon.classList.add('text-white'); statusModule.classList.add('critical-danger');
+                 runwayContainer.classList.add('critical-danger'); runwayProgress.classList.add('critical-danger');
+                 document.body.classList.add('full-glitch');
+            }
+            statusText.textContent = state.text;
+            
+             if (!runwayProgress.classList.contains('critical-danger')) {
+                 const baseColor = isJeopardyMode ? 'var(--jeopardy-blue-primary)' : 'var(--hacker-green)';
+                 const midColor = isJeopardyMode ? '#0077ff' : '#00cc00';
+                 const endColor = isJeopardyMode ? 'var(--jeopardy-blue-shadow)' : 'var(--terminal-shadow)';
+                 let gradientImage = '';
+                 if (percentage > 60) { gradientImage = `repeating-linear-gradient(45deg, ${baseColor}, ${baseColor} 5px, rgba(0, 0, 0, 0.4) 5px, rgba(0, 0, 0, 0.4) 10px)`; }
+                 else if (percentage > 30) { gradientImage = `repeating-linear-gradient(45deg, ${midColor}, ${midColor} 5px, rgba(0, 0, 0, 0.6) 5px, rgba(0, 0, 0, 0.6) 10px)`; }
+                 else { gradientImage = `repeating-linear-gradient(45deg, ${endColor}, ${endColor} 5px, rgba(0, 0, 0, 0.8) 5px, rgba(0, 0, 0, 0.8) 10px)`; }
+                 runwayProgress.style.backgroundImage = gradientImage;
+             }
+        }
+
+        function checkGameState() {
+            if (!currentWord) return;
+            const wordGuessed = currentWord.split('').every(letter => guessedLetters.includes(letter));
+            if (wordGuessed) { disableKeyboard(); setTimeout(triggerWinSequence, 500); }
+            else if (wrongGuesses >= maxWrongGuesses) { disableKeyboard(); setTimeout(triggerLoseSequence, 500); }
+        }
+
+        function disableKeyboard() {
+            if (keyboardDiv && keyboardDiv.children) {
+                Array.from(keyboardDiv.children).forEach(btn => { if (btn instanceof HTMLButtonElement) btn.disabled = true; });
+            }
+        }
+
+        function triggerConfetti() {
+             if (typeof confetti === 'function') { 
+                 const confettiColors = isJeopardyMode ? ['#00c0ff', '#ffffff'] : ['#00ff41', '#ffffff'];
+                 confetti({ particleCount: 150, spread: 90, origin: { y: 0.6 }, colors: confettiColors }); 
+             }
+             else { console.warn("Confetti library not loaded."); }
+        }
+
+        function showModal(isWin) {
+             if (!modal || !modalContent || !modalIcon || !modalTitle || !modalWord || !modalMessage || !playAgainBtn) { console.error("Modal elements not found."); return; }
+            modalContent.style.transform = 'scale(0.5)';
+            
+            // ASEGURAR QUE SE LIMPIEN EFECTOS VISUALES MOLESTOS AL MOSTRAR EL MODAL
+            document.body.classList.remove('full-glitch');
+            if(gameContainer) {
+                gameContainer.classList.remove('shake-mild', 'shake-hard', 'shake-extreme');
+            }
+            document.body.classList.remove('shake-earthquake');
+            stopRandomCorruption();
+
+            if (isJeopardyMode) {
+                modalContent.classList.add('jeopardy-mode');
+                modalTitle.style.color = isWin ? 'var(--jeopardy-blue-primary)' : 'var(--jeopardy-red-danger)';
+                playAgainBtn.style.backgroundColor = isWin ? 'var(--jeopardy-blue-primary)' : 'var(--jeopardy-red-danger)';
+                playAgainBtn.style.color = 'var(--dark-bg)';
+            } else if (currentMode === 'entrepreneur') {
+                modalContent.classList.remove('jeopardy-mode');
+                modalTitle.style.color = isWin ? 'var(--ent-primary)' : 'var(--chaos-red)';
+                playAgainBtn.style.backgroundColor = isWin ? 'var(--ent-primary)' : 'var(--chaos-red)';
+                playAgainBtn.style.color = isWin ? '#000' : '#fff';
+            } else {
+                modalContent.classList.remove('jeopardy-mode');
+                modalTitle.style.color = isWin ? 'var(--hacker-green)' : 'var(--chaos-red)';
+                playAgainBtn.style.backgroundColor = isWin ? 'var(--hacker-green)' : 'var(--chaos-red)';
+                playAgainBtn.style.color = isWin ? 'var(--dark-bg)' : '#fff';
+            }
+            
+            modalIcon.textContent = isWin ? '✅' : '💀'; 
+            modalTitle.textContent = isWin ? 'SISTEMA ASEGURADO' : '¡BRECHA DE SEGURIDAD!'; 
+            modalWord.textContent = currentWord;
+            modalMessage.textContent = currentHint; // Siempre muestra la definición ahora
+
+            modal.classList.remove('modal-hidden'); modal.classList.add('modal-visible');
+            setTimeout(() => { if (modalContent) modalContent.style.transform = 'scale(1)'; }, 10); 
+        }
+
+        // --- LÓGICA DE NAVEGACIÓN Y REGISTRO ---
+        function showRegistration() {
+             stopGlitchEffect(); 
+             if(menuScreen) menuScreen.classList.add('hidden');
+             if(gameContainer) gameContainer.classList.add('hidden');
+             if(topControls) topControls.classList.add('hidden');
+             if(registrationScreen) registrationScreen.classList.remove('hidden');
+             if (digitalRainCanvas) { digitalRainCanvas.style.display = 'block'; setupDigitalRain(); }
+             stopGameParticles();
+             if(gameParticleCanvas) gameParticleCanvas.classList.add('hidden');
+             document.body.classList.remove('in-game-background', 'jeopardy-mode', 'entrepreneur-mode');
+             // Limpiar color inline
+             document.body.style.backgroundColor = '';
+             startGlitchEffect(); 
+        }
+
+        function showMenu() {
+            stopGlitchEffect(); 
+            if(registrationScreen) registrationScreen.classList.add('hidden');
+            if(gameContainer) gameContainer.classList.add('hidden');
+            if(topControls) topControls.classList.add('hidden');
+            if (menuScreen) menuScreen.classList.remove('hidden');
+            if (loseOverlay) loseOverlay.classList.remove('visible');
+            
+            document.body.classList.remove('in-game-background', 'jeopardy-mode', 'entrepreneur-mode');
+            // Limpiar color inline
+            document.body.style.backgroundColor = '';
+
+            startGlitchEffect(); 
+            if (digitalRainCanvas) { digitalRainCanvas.style.display = 'block'; setupDigitalRain(); }
+            stopGameParticles();
+            if(gameParticleCanvas) gameParticleCanvas.classList.add('hidden');
+            
+            if (soundsReady && Tone.Transport.state === 'started') {
+                 if (bgLoop) bgLoop.stop(); // Stop new music loop
+                 if (dreadArpSynth) dreadArpSynth.volume.rampTo(-Infinity, 0.1);
+                 setTimeout(() => { if (Tone.Transport.state === 'started') Tone.Transport.stop(); }, 150);
+            }
+        }
+        function displayRegistrationError(message) { if (registrationError) registrationError.textContent = message; }
+        function setRegistrationLoading(isLoading) { 
+            if (registerBtn) registerBtn.disabled = isLoading; 
+        }
+
+        // --- FUNCION SALTAR NIVEL (NUEVA) ---
+        function skipLevel() {
+            if (skipBtn) triggerButtonHorrorEffect(skipBtn);
+            
+            // Lógica para asegurar que se recargue la lista si se agota
+            if (availableWords.length === 0) {
+                let refilledList = [];
+                if (currentMode === 'jeopardy') refilledList = jeopardyWordsList;
+                else if (currentMode === 'entrepreneur') refilledList = entrepreneurWordsList;
+                else refilledList = classicWordsList;
+                availableWords = [...refilledList];
+            }
+            
+            const randomIndex = Math.floor(Math.random() * availableWords.length);
+            const selectedEntry = availableWords[randomIndex];
+            currentWordObj = selectedEntry;
+            availableWords.splice(randomIndex, 1);
+            
+            currentWord = selectedEntry.word;
+            currentHint = selectedEntry.hint;
+            
+            resetGame();
+            renderWord();
+            renderKeyboard();
+            
+            if(isJeopardyMode) {
+                 wordDisplayJeopardy.textContent = currentHint.replace('(PALABRA)', '...').toUpperCase();
+            }
+        }
+
+        // --- EVENT LISTENERS ---
+        // REGISTRO CON ENVÍO AL GOOGLE SCRIPT EXACTO
+        if (registrationForm) { 
+            registrationForm.addEventListener('submit', async (e) => { 
+                e.preventDefault(); 
+                playClickSound(); 
+                displayRegistrationError(''); 
+                setRegistrationLoading(true); 
+                
+                if (!GOOGLE_SCRIPT_URL) { 
+                    displayRegistrationError('Error: URL del script no configurada.'); 
+                    setRegistrationLoading(false); 
+                    return; 
+                } 
+                
+                const fd = new FormData(registrationForm);
+                const d = {
+                    nombre: fd.get('nombre').trim(),
+                    correo: fd.get('correo').trim(),
+                    ciudad: fd.get('ciudad').trim(),
+                    telefono: fd.get('telefono').trim() || "",
+                    organismo: fd.get('organismo').trim() || ""
+                };
+
+                if(!d.nombre || !d.correo || !d.ciudad){
+                    displayRegistrationError('Por favor, completa los campos obligatorios.');
+                    setRegistrationLoading(false);
+                    return;
+                } 
+                
+                try { 
+                    const r = await fetch(GOOGLE_SCRIPT_URL, {
+                        method: 'POST',
+                        mode: 'cors',
+                        cache: 'no-cache',
+                        redirect: 'follow',
+                        body: JSON.stringify(d)
+                    }); 
+                    
+                    let res;
+                    try {
+                        res = await r.json();
+                    } catch(je) {
+                        console.warn("Respuesta no es JSON puro, asumiendo éxito por redirección opaca o error de parsing", je);
+                        res = { status: 'success' }; 
+                    }
+
+                    if(res.status === 'success'){
+                        localStorage.setItem('isRegistered','true'); 
+                        isRegistered=true; 
+                        showMenu();
+                    } else {
+                        displayRegistrationError(res.message || 'Error desconocido durante el registro.');
+                    } 
+                } catch(error){
+                    console.error('Error al registrar:', error);
+                    displayRegistrationError(`Error de conexión. Intenta de nuevo.`);
+                } finally {
+                    setRegistrationLoading(false);
+                } 
+            }); 
+        }
+        
+        if (hintBtn) { hintBtn.addEventListener('click', triggerHintEffects); }
+        if (skipBtn) { skipBtn.addEventListener('click', skipLevel); } // Listener para botón saltar
+        
+        if (soundControl) { soundControl.addEventListener('click', async () => { await Tone.start().catch(err => console.warn("Tone.start() failed on sound toggle:", err)); isMuted = !isMuted; soundControl.textContent = isMuted ? '🔇' : '🔊'; if (!isMuted && !soundsReady) { setupSounds(); } if (soundsReady) { Tone.getDestination().mute = isMuted; if (!isMuted) playClickSound(); } else if (!isMuted) { isMuted = true; soundControl.textContent = '🔇'; console.warn("Cannot unmute, sound setup failed earlier."); } }); }
+        if (playAgainBtn) { playAgainBtn.addEventListener('click', async () => { playClickSound(); if (modal) { modal.classList.add('modal-hidden'); modal.classList.remove('modal-visible'); } if (soundsReady) { if (Tone.Transport.state !== 'started') { try { await Tone.Transport.start(); } catch(e) { console.warn("Tone.Transport.start failed on play again:", e); } } if (bgLoop) bgLoop.start(0); if (dreadArpSynth) dreadArpSynth.volume.rampTo(-12, 0.8); } if(currentMode === 'jeopardy') initJeopardyGame(); else if(currentMode === 'entrepreneur') initEntrepreneurGame(); else initClassicGame(); }); }
+        
+        // --- FIX BOTÓN VOLVER AL MENÚ ---
+        if (backToMenuBtn) { 
+            backToMenuBtn.addEventListener('click', (e) => { 
+                // PREVENIR COMPORTAMIENTOS NO DESEADOS Y ASEGURAR EJECUCIÓN
+                e.preventDefault();
+                e.stopPropagation();
+                
+                // Ya no usamos await aquí para garantizar navegación
+                Tone.start().catch(e => console.warn(e)); 
+                playClickSound(); 
+                showMenu(); 
+            }); 
+        }
+        
+        if (modalMenuBtn) { modalMenuBtn.addEventListener('click', async () => { await Tone.start().catch(err => console.warn("Tone.start() failed on Modal Menu Button:", err)); playClickSound(); if (modal) { modal.classList.add('modal-hidden'); modal.classList.remove('modal-visible'); } showMenu(); }); }
+        
+        if (jeopardyStartBtn) {
+             jeopardyStartBtn.addEventListener('click', async () => {
+                 await Tone.start().catch(err => console.warn("Tone.start() failed on Start Game:", err));
+                 if (!soundsReady) { setupSounds(); } 
+                 if (soundsReady && Tone.Transport.state !== 'started') { 
+                     try { await Tone.Transport.start(); } catch(e) { console.warn("Tone.Transport.start failed:", e); }
+                 }
+                 triggerButtonHorrorEffect(jeopardyStartBtn);
+                 setTimeout(() => proceedToGameStart('jeopardy'), 350); 
+             });
+         }
+        
+          if (startGameBtn) {
+              startGameBtn.addEventListener('click', async () => {
+                  await Tone.start().catch(err => console.warn("Tone.start() failed on Start Game:", err));
+                  if (!soundsReady) { setupSounds(); } 
+                  if (soundsReady && Tone.Transport.state !== 'started') { 
+                      try { await Tone.Transport.start(); } catch(e) { console.warn("Tone.Transport.start failed:", e); }
+                  }
+                  triggerButtonHorrorEffect(startGameBtn);
+                  setTimeout(() => proceedToGameStart('classic'), 350); 
+              });
+          }
+          
+          if (entStartBtn) {
+              entStartBtn.addEventListener('click', async () => {
+                  await Tone.start().catch(err => console.warn("Tone.start() failed on Start Game:", err));
+                  if (!soundsReady) { setupSounds(); } 
+                  if (soundsReady && Tone.Transport.state !== 'started') { 
+                      try { await Tone.Transport.start(); } catch(e) { console.warn("Tone.Transport.start failed:", e); }
+                  }
+                  triggerButtonHorrorEffect(entStartBtn);
+                  setTimeout(() => proceedToGameStart('entrepreneur'), 350); 
+              });
+          }
+
+        function proceedToGameStart(mode) {
+            stopGlitchEffect(); 
+            stopDigitalRain();
+            if (digitalRainCanvas) digitalRainCanvas.style.display = 'none';
+
+            if (menuScreen) menuScreen.classList.add('hidden');
+            if(registrationScreen) registrationScreen.classList.add('hidden');
+
+            if (gameContainer) gameContainer.classList.remove('hidden');
+            
+            // Clean inline background color to let CSS classes take over
+            document.body.style.backgroundColor = '';
+            
+            document.body.classList.add('in-game-background');
+            document.body.classList.toggle('jeopardy-mode', mode === 'jeopardy');
+            document.body.classList.toggle('entrepreneur-mode', mode === 'entrepreneur');
+
+            if (gameParticleCanvas) {
+                gameParticleCanvas.classList.remove('hidden');
+                resizeGameCanvas();
+                initGameParticles();
+                stopGameParticles(); 
+                animateGameParticles(); 
+            }
+
+            if (backToMenuBtn) backToMenuBtn.classList.remove('hidden');
+            if (topControls) topControls.classList.remove('hidden');
+
+            if(mode === 'jeopardy') {
+                initJeopardyGame();
+            } else if (mode === 'entrepreneur') {
+                initEntrepreneurGame();
+            } else {
+                initClassicGame();
+            }
+            
+
+            if (soundsReady && Tone.Transport.state === 'started' && !isMuted) {
+                if (bgLoop) bgLoop.start(0);
+                if (dreadArpSynth) dreadArpSynth.volume.rampTo(-12, 0.8);
+            }
+        }
+
+
+        function initializeApp() {
+            if(menuScreen) menuScreen.classList.add('hidden');
+            if(registrationScreen) registrationScreen.classList.add('hidden');
+            if(gameContainer) gameContainer.classList.add('hidden');
+            if(topControls) topControls.classList.add('hidden');
+            if(loadingScreen) loadingScreen.classList.remove('hidden'); 
+
+
+            if (digitalRainCanvas) setupDigitalRain(); 
+
+            Tone.start().then(() => {
+                console.log("AudioContext started.");
+                setupSounds();
+            }).catch(err => {
+                console.warn("Tone.start() failed.", err);
+            });
+
+            // --- LÓGICA "THE INTRUSION" (NUEVA PANTALLA DE CARGA) ---
+            let totalDuration = 7000;
+            let elapsed = 0;
+            let delay = 100;
+            
+            // Elementos de la pantalla de carga
+            const morphContainer = document.getElementById('morph-container');
+            const loadingPercent = document.getElementById('loading-percent');
+            const loadingBarFill = document.getElementById('loading-bar-fill');
+            const loadingFlash = document.getElementById('loading-flash');
+            const loadingStatus = document.getElementById('loading-status');
+            const asciiSkull = document.getElementById('ascii-skull');
+
+            // Arte ASCII de un Cráneo / Alien
+            const skullArt = `
+      .ed"""" """$$$$be.
+    -"           ^""**$$$e.
+  ."                    '$$$c
+ /                       "4$$b
+d  3                       $$$$
+C  $  .eec.       ..eee..    $$$$
+4  $  ^%c        ^$$.       $$$$
+ $  $        .        .      $$$$
+ "  q.    "  $  "    $$$
+  "    %ec    "    "      $$$
+    "      ^"**"        $$
+      "                "
+            `;
+
+            // Establecer arte inicial
+            if(asciiSkull) asciiSkull.textContent = skullArt;
+
+            const morphText = () => {
+                if(elapsed >= totalDuration) {
+                    // Fin de la carga
+                    if(morphContainer) {
+                        morphContainer.textContent = "SYSTEM FAILURE";
+                        morphContainer.style.color = "red";
+                    }
+                    if(loadingPercent) loadingPercent.textContent = "666%";
+                    if(loadingBarFill) loadingBarFill.style.width = "100%";
+                    if(loadingStatus) loadingStatus.textContent = "FATAL";
+                    
+                    if(loadingFlash) {
+                        loadingFlash.style.opacity = "1";
+                    }
+                    
+                    setTimeout(() => {
+                        loadingScreen.classList.add('hidden');
+                        if (isRegistered) {
+                            showMenu();
+                        } else {
+                            showRegistration();
+                        }
+                        // Limpiar flash
+                        setTimeout(() => {
+                            if(loadingFlash) loadingFlash.style.opacity = "0";
+                            loadingScreen.remove(); // Opcional, para limpiar DOM
+                        }, 500);
+                    }, 500); // Breve pausa en blanco (destello)
+                    return;
+                }
+
+                // Calcular Porcentaje
+                const percent = Math.min(100, Math.floor((elapsed / totalDuration) * 100));
+                
+                // --- PROGRESIÓN DEL TERROR ---
+                
+                // 0-40%: Carga Normal
+                if (percent < 40) {
+                     if(morphContainer) morphContainer.textContent = "SYSTEM BOOT...";
+                     if(loadingStatus) { loadingStatus.textContent = "OK"; loadingStatus.style.color = "var(--hacker-green)"; }
+                }
+                // 40-70%: Advertencias
+                else if (percent < 70) {
+                     if(morphContainer) morphContainer.textContent = "UNAUTHORIZED ACCESS...";
+                     if(loadingStatus) { loadingStatus.textContent = "WARNING"; loadingStatus.style.color = "yellow"; }
+                }
+                // 70-90%: Pánico
+                else if (percent < 90) {
+                     if(morphContainer) { 
+                         morphContainer.textContent = "BREACH DETECTED"; 
+                         morphContainer.style.color = "red";
+                     }
+                     if(loadingStatus) { loadingStatus.textContent = "CRITICAL"; loadingStatus.style.color = "red"; }
+                     if(loadingScreen) loadingScreen.classList.add('red-alert');
+                }
+                // 90-100%: Caos Total
+                else {
+                     const chaosText = ["RUN", "THEY SEE YOU", "NO ESCAPE", "0xDEAD", "KILL PROCESS"];
+                     if(morphContainer) morphContainer.textContent = chaosText[Math.floor(Math.random()*chaosText.length)];
+                }
+
+                // Actualizar Porcentaje y Barra
+                if(loadingPercent) loadingPercent.textContent = `${percent}%`;
+                if(loadingBarFill) loadingBarFill.style.width = `${percent}%`;
+
+                // Loop
+                elapsed += delay;
+                setTimeout(morphText, delay);
+            };
+
+            // Iniciar animación
+            morphText();
+        }
+         window.onload = initializeApp;
+
+        let resizeTimeout;
+        window.addEventListener('resize', () => {
+            if (resizeTimeout) cancelAnimationFrame(resizeTimeout);
+            resizeTimeout = requestAnimationFrame(() => {
+                if (digitalRainCanvas && digitalRainCanvas.style.display !== 'none') {
+                    setupDigitalRain(); 
+                }
+                if (gameParticleCanvas && !gameParticleCanvas.classList.contains('hidden')) {
+                    resizeGameCanvas();
+                    initGameParticles(); 
+                }
+            });
+        });
+
+    </script>
+</body>
+</html>
